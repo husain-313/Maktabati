@@ -28,7 +28,6 @@ struct ReaderView: View {
     @State private var back: Place?
     /// Where the last jump ended up.
     @State private var landed = Place()
-    @State private var outline: [Chapter] = []
     @State private var bars = true
     @State private var panel: Panel?
     @State private var toast: String?
@@ -146,7 +145,7 @@ struct ReaderView: View {
                         .presentationDetents([.medium, .large])
                         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
                 case .marks:
-                    MarksSheet(id: id, chapters: chapters, place: place, tab: shot == "contents" ? 2 : 0) { go($0, flash: true) }
+                    MarksSheet(id: id, headings: chapters, file: book?.kind == .pdf ? book.map(Library.file) : nil, place: place, tab: shot == "contents" ? 2 : 0) { go($0, flash: true) }
                 case .search:
                     SearchSheet(blocks: blocks, start: shot == "search" ? "القراءة" : "") { go($0, flash: true) }
                 }
@@ -247,9 +246,8 @@ struct ReaderView: View {
 
     // MARK: Moving
 
-    /// The PDF's own contents list, or the headings found in the text.
     private var chapters: [Chapter] {
-        outline.isEmpty ? headings.map { Chapter(id: $0, title: blocks[$0].t, place: Place(block: $0, frac: 0, page: blocks[$0].p)) } : outline
+        headings.map { Chapter(id: $0, title: blocks[$0].t, place: Place(block: $0, frac: 0, page: blocks[$0].p)) }
     }
 
     private func loadText() async {
@@ -289,9 +287,10 @@ struct ReaderView: View {
         jump = Jump(place: place, flash: start != nil)
         landed = place
         loaded = true
-        if book.kind == .pdf { let url = Library.file(book); Task { outline = await Chapter.outline(url) } }
         tick = Date()
         library.update(id) { $0.opened = Date() }
+        // A turned page fills the screen, so the bars would sit on its first and last lines.
+        if style.flips { Task { try? await Task.sleep(for: .seconds(3)); if panel == nil, !askPage, !sliding { hideBars() } } }
         #if DEBUG
         await pose()
         #endif
@@ -405,12 +404,16 @@ struct ReaderView: View {
             print("SCANNED", blocks.prefix(3).map(\.t), library.message ?? "")
         case "page", "touchpage", "scrollpage", "flippage", "trimpage", "fliptrim": if mode == .text { swap() }
         case "scrolltext", "fliptext": if mode == .page { swap() }
+        case "fliptextback":
+            if mode == .page { swap() }
+            go(Place(block: -1, frac: 0, page: 4), keep: false)
+            bars = true
         case "style": panel = .style
         case "search": panel = .search
         case "marks": panel = .marks
         case "contents":
-            for _ in 0..<20 where outline.isEmpty { try? await Task.sleep(for: .seconds(0.5)) }
             panel = .marks
+            try? await Task.sleep(for: .seconds(4))
         case "meaning":
             if let i = blocks.firstIndex(where: { !$0.h }), let p = Picked(NSRange(location: 0, length: 7), in: blocks[i].t) {
                 library.keep(p, from: book?.title ?? "")

@@ -114,6 +114,7 @@ struct PageReader: UIViewRepresentable {
             DispatchQueue.main.async { [weak self] in
                 if let page = doc.page(at: min(max(n - 1, 0), doc.pageCount - 1)) { v.pdf.go(to: page) }
                 if v.flips { v.fit() }
+                v.clearBar()
                 self?.current = n
                 self?.prepare(n)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self?.settled = true }
@@ -535,6 +536,15 @@ final class PageHolder: UIView {
         fit()
         guard pdf.scaleFactorForSizeToFit > 0 else { last = .zero; return }
         ready?()
+    }
+
+    /// A scrolled page starts under the title bar; leave it room, or its first line is hidden.
+    func clearBar() {
+        guard let scroll else { return }
+        let bar: CGFloat = flips ? 0 : 52
+        if scroll.contentInset.top != bar { scroll.contentInset.top = bar }
+        guard bar > 0 else { return }
+        scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: max(scroll.contentOffset.y - bar, -bar)), animated: false)
     }
 
     func fit() {

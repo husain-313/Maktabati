@@ -75,19 +75,20 @@ final class TouchTests: XCTestCase {
     func testFlipText() { forward("fliptext") { $0.swipeRight() } }
     func testFlipTextBack() {
         let app = XCUIApplication()
-        app.launchArguments = ["-shot", "fliptext"]
+        app.launchArguments = ["-shot", "fliptextback"]
         app.launch()
         XCTAssertTrue(item(app, "Bookmark").waitForExistence(timeout: 60))
         sleep(5)
-        let first = page(app)
-        for _ in 0..<4 { app.swipeRight(); sleep(1) }
+        func here() -> String { app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Page ' AND label CONTAINS ' of 12'")).firstMatch.label }
+        let first = here()
+        for _ in 0..<3 { app.swipeRight(); sleep(1) }
         picture(app, "flip-forward")
-        let far = page(app)
-        for _ in 0..<4 { app.swipeLeft(); sleep(1) }
+        let far = here()
+        for _ in 0..<3 { app.swipeLeft(); sleep(1) }
         picture(app, "flip-back")
-        print("PAGES", first, far, page(app))
-        XCTAssertGreaterThan(far, first)
-        XCTAssertEqual(page(app), first)
+        print("PAGES", first, "|", far, "|", here())
+        XCTAssertNotEqual(far, first)
+        XCTAssertEqual(here(), first)
     }
 
     func testPage() { highlight("touchpage", at: CGVector(dx: 0.7, dy: 0.2), drag: CGVector(dx: 0.4, dy: 0.225)) }

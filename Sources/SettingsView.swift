@@ -120,7 +120,9 @@ struct SettingsView: View {
 
 struct NewsView: View {
     private var news: [(String, [String])] {
-        [("2.9", [L("Update downloads the newest version straight away, with no key", "زر التحديث يحمل آخر نسخة على طول بدون مفتاح")]),
+        [("3.0", [L("Going back shows exactly the page you left", "الرجوع يوديك لنفس الصفحة بالضبط"),
+                  L("The first line no longer hides behind the title bar", "أول سطر ما عاد يختفي ورا الشريط")]),
+         ("2.9", [L("Update downloads the newest version straight away, with no key", "زر التحديث يحمل آخر نسخة على طول بدون مفتاح")]),
          ("2.8", [L("Contents list for PDFs that have one", "فهرس لكتب الـPDF اللي فيها فهرس"),
                   L("Trim margins, for bigger words on the page", "قص الهوامش عشان يكبر الكلام"),
                   L("Back to my place remembers where you were reading", "«ارجع مكاني» يتذكر وين كنت تقرأ")]),

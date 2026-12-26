@@ -4,11 +4,15 @@ struct MarksSheet: View {
     @EnvironmentObject var library: Library
     @Environment(\.dismiss) private var dismiss
     let id: UUID
-    let chapters: [Chapter]
+    /// Headings found in the text, for a file without its own contents list.
+    let headings: [Chapter]
+    let file: URL?
     let place: Place
     let open: (Place) -> Void
 
     @State var tab = 0
+    /// The PDF's own contents list; nil until it has been read.
+    @State private var outline: [Chapter]?
     /// The mark or highlight whose note is being written.
     @State private var editing: UUID?
     @State private var note = ""
@@ -17,6 +21,7 @@ struct MarksSheet: View {
         let book = library.book(id)
         let marks = book?.marks ?? []
         let highlights = (book?.highlights ?? []).sorted { ($0.page, $0.block, $0.start) < ($1.page, $1.block, $1.start) }
+        let chapters = outline.flatMap { $0.isEmpty ? nil : $0 } ?? headings
         let here = chapters.last { $0.place.block >= 0 && place.block >= 0 ? $0.place.block <= place.block : $0.place.page <= max(place.page, 1) }?.id
         NavigationStack {
             List {
@@ -32,6 +37,8 @@ struct MarksSheet: View {
             .overlay {
                 if tab == 0, marks.isEmpty {
                     ContentUnavailableView(L("No bookmarks yet", "ما حطيت إشارة للحين"), systemImage: "bookmark", description: Text(L("Tap Bookmark while reading, and come back to it from here.", "اضغط «وقفت هنا» وأنت تقرأ، وترجع لمكانك من هني.")))
+                } else if tab == 2, outline == nil, headings.isEmpty {
+                    ProgressView()
                 } else if tab == 2, chapters.isEmpty {
                     ContentUnavailableView(L("No contents list", "ما فيه فهرس"), systemImage: "list.bullet.indent", description: Text(L("This file came without one. Bookmark the start of a chapter to come back to it.", "هالملف جاي بدون فهرس. حط إشارة على بداية الفصل عشان ترجع له.")))
                 } else if tab == 1, highlights.isEmpty {
@@ -47,6 +54,7 @@ struct MarksSheet: View {
                 .pickerStyle(.segmented).padding(.horizontal).padding(.bottom, 8)
                 .background(.bar)
             }
+            .task { if outline == nil { if let file { outline = await Chapter.outline(file) } else { outline = [] } } }
             .navigationTitle(book?.title ?? "")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

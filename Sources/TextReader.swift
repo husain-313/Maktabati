@@ -106,6 +106,7 @@ struct TextReader: UIViewRepresentable {
 
         /// Puts `place` at the top of the screen. Row heights are guesses until shown, so it settles in a few passes.
         func restore() {
+            trail = []
             guard let t = table, t.bounds.width > 0, t.bounds.height > 0, !parent.blocks.isEmpty else { return }
             t.isScrollEnabled = !flips
             // Room for the bars while scrolling. A turned page fills the screen, and any line may start one.
@@ -123,6 +124,9 @@ struct TextReader: UIViewRepresentable {
         }
 
         // MARK: Pages
+
+        /// Where the pages turned so far began, so that going back shows the very same ones.
+        private var trail: [(row: Int, into: CGFloat)] = []
 
         private var pageHeight: CGFloat {
             guard let t = table else { return 0 }
@@ -148,9 +152,21 @@ struct TextReader: UIViewRepresentable {
             let top = t.contentOffset.y + t.contentInset.top
             if forward {
                 guard let next = t.lines().first(where: { $0.minY >= top - 1 && $0.maxY > top + pageHeight }) else { return }
+                if let path = t.indexPathForRow(at: CGPoint(x: t.bounds.midX, y: max(top + 1, 1))) {
+                    trail.append((path.row, top - t.rectForRow(at: path).minY))
+                }
                 slide(forward: true)
                 // A line taller than the screen would otherwise start every page.
                 t.contentOffset.y = max(next.minY, top + 40) - t.contentInset.top
+            } else if let old = trail.popLast() {
+                slide(forward: false)
+                let path = IndexPath(row: old.row, section: 0)
+                for _ in 0..<4 {
+                    let y = t.rectForRow(at: path).minY + old.into - t.contentInset.top
+                    if abs(t.contentOffset.y - y) < 0.5 { break }
+                    t.contentOffset.y = y
+                    t.layoutIfNeeded()
+                }
             } else {
                 guard top > 1, let path = t.indexPathForRow(at: CGPoint(x: t.bounds.midX, y: top + 1)) else { return }
                 slide(forward: false)

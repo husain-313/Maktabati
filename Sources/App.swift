@@ -85,6 +85,7 @@ struct RootView: View {
             Task { await library.add([url]) }
         }
         .task { await updater.peek() }
+        .task { await library.resumeScans() }
         .onChange(of: phase) { _, now in if now == .active, library.busy == nil { library.findWaiting() } }
     }
 }

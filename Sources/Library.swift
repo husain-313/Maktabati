@@ -155,6 +155,7 @@ final class Library: ObservableObject {
         // Texts go last, so each one finds the PDF it belongs to.
         let ordered = urls.sorted { ($0.pathExtension.lowercased() == "txt" ? 1 : 0) < ($1.pathExtension.lowercased() == "txt" ? 1 : 0) }
         var failed: [String] = []
+        var added: [UUID] = []
         // Our own copies: the shared folder, and what the picker left in the temporary one.
         let ours = [URL.documentsDirectory, URL.temporaryDirectory].map { $0.resolvingSymlinksInPath().path }
         for (n, url) in ordered.enumerated() {
@@ -166,6 +167,7 @@ final class Library: ObservableObject {
                 ok = await attach(url, to: owner.id)
             } else if let book = await Task.detached(priority: .userInitiated, operation: { Self.make(url) }).value {
                 books.insert(book, at: 0)
+                added.append(book.id)
                 save()
                 ok = true
             }
@@ -174,6 +176,8 @@ final class Library: ObservableObject {
         }
         busy = nil
         findWaiting()
+        // Scanned books get their text right away, without being asked.
+        Task { for id in added { await scanText(id) } }
         if !failed.isEmpty { message = L("Couldn't open:\n", "ما قدرت أفتح:\n") + failed.joined(separator: "\n") }
     }
 

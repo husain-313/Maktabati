@@ -68,6 +68,13 @@ actor PageScanner {
 struct Scan: Equatable { var id: UUID; var done: Int; var total: Int }
 
 extension Library {
+    /// Goes on with books whose reading was cut short when the app was closed.
+    func resumeScans() async {
+        for b in books where b.kind == .pdf && !b.hasText && FileManager.default.fileExists(atPath: Self.folder(b.id).appending(path: "scan.json").path) {
+            await scanText(b.id)
+        }
+    }
+
     /// Gives a scanned book its text. Stops and picks up again where it was, so a long book can take several sittings.
     func scanText(_ id: UUID) async {
         guard scan == nil, let book = book(id), book.kind == .pdf, !book.hasText else { return }
@@ -92,7 +99,7 @@ extension Library {
             pages.append(result ?? [])
             scan?.done = pages.count
             if failed > 5, failed * 2 > pages.count { break }
-            if pages.count % 10 == 0 { try? JSONEncoder().encode(pages).write(to: partial, options: .atomic) }
+            if pages.count % 10 == 0 || pages.count == 1 { try? JSONEncoder().encode(pages).write(to: partial, options: .atomic) }
         }
         UIApplication.shared.isIdleTimerDisabled = false
         let blocks = pages.flatMap { $0 }

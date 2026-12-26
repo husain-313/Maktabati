@@ -33,6 +33,41 @@ final class Library: ObservableObject {
         findWaiting()
     }
 
+    // MARK: Reading time
+
+    /// Seconds read on each day, "2026-01-31": 1200.
+    @Published private(set) var days = UserDefaults.standard.dictionary(forKey: "days") as? [String: Int] ?? [:]
+    private var pending = 0
+
+    private static func key(_ d: Date) -> String {
+        let c = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: d)
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
+    func read(seconds: Int) {
+        pending += seconds
+        guard pending >= 5 else { return }
+        days[Self.key(Date()), default: 0] += pending
+        pending = 0
+        UserDefaults.standard.set(days, forKey: "days")
+    }
+    var minutesToday: Int { (days[Self.key(Date())] ?? 0) / 60 }
+    /// Days in a row with at least a minute of reading. Today may still be empty.
+    var streak: Int {
+        let cal = Calendar(identifier: .gregorian)
+        func read(_ back: Int) -> Bool {
+            guard let d = cal.date(byAdding: .day, value: -back, to: Date()) else { return false }
+            return (days[Self.key(d)] ?? 0) >= 60
+        }
+        var n = 0
+        var back = read(0) ? 0 : 1
+        while read(back) { n += 1; back += 1 }
+        return n
+    }
+
+    func setKnown(_ id: UUID, _ known: Bool) {
+        if let i = words.firstIndex(where: { $0.id == id }) { words[i].known = known; saveWords() }
+    }
+
     /// The newest first, each word once.
     func keep(_ p: Picked, from book: String) {
         words.removeAll { $0.text == p.text }

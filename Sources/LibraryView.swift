@@ -46,6 +46,7 @@ struct LibraryView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     if !library.waiting.isEmpty { arrivals }
                     if let current, query.isEmpty, filter == .all { resume(current) }
+                    if query.isEmpty, filter == .all, library.minutesToday > 0 || library.streak > 0 { habit }
                     if !library.books.isEmpty { chips }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 104, maximum: 170), spacing: 16, alignment: .top)], spacing: 22) {
                         ForEach(shown) { b in cell(b) }
@@ -173,6 +174,14 @@ struct LibraryView: View {
             .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
         }
         .buttonStyle(.plain)
+    }
+
+    private var habit: some View {
+        HStack(spacing: 18) {
+            Label("اليوم \(library.minutesToday) دقيقة", systemImage: "clock")
+            if library.streak > 0 { Label("أيام ورا بعض: \(library.streak)", systemImage: "flame") }
+        }
+        .font(.subheadline).foregroundStyle(.secondary)
     }
 
     private func spot(_ b: Book) -> String {

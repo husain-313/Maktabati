@@ -19,38 +19,9 @@ struct MarksSheet: View {
         NavigationStack {
             List {
                 if tab == 0 {
-                    ForEach(marks) { m in
-                        Button { pick(m.place) } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                if !m.note.isEmpty { Text(m.note).font(.headline) }
-                                if !m.snippet.isEmpty { Text(m.snippet).lineLimit(2).foregroundStyle(m.note.isEmpty ? .primary : .secondary) }
-                                Text(line(m.place.page, m.date)).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                        .swipeActions {
-                            Button("حذف", role: .destructive) { library.update(id) { $0.marks.removeAll { $0.id == m.id } } }
-                            Button("ملاحظة") { note = m.note; editing = m.id }.tint(.orange)
-                        }
-                        .contextMenu { Button("اكتب ملاحظة", systemImage: "square.and.pencil") { note = m.note; editing = m.id } }
-                    }
+                    ForEach(marks) { markRow($0) }
                 } else if tab == 1 {
-                    ForEach(highlights) { h in
-                        Button { pick(Place(block: h.block, frac: 0, page: h.page)) } label: {
-                            HStack(alignment: .top, spacing: 10) {
-                                Capsule().fill(Color(UIColor.highlights[min(max(h.color, 0), 2)])).frame(width: 4)
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(h.text).lineLimit(5)
-                                    if let n = h.note, !n.isEmpty { Label(n, systemImage: "note.text").font(.subheadline).foregroundStyle(.secondary) }
-                                    Text(line(h.page, h.date)).font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                        .swipeActions {
-                            Button("حذف", role: .destructive) { library.update(id) { $0.highlights.removeAll { $0.id == h.id } } }
-                            Button("ملاحظة") { note = h.note ?? ""; editing = h.id }.tint(.orange)
-                        }
-                        .contextMenu { Button("اكتب ملاحظة", systemImage: "square.and.pencil") { note = h.note ?? ""; editing = h.id } }
-                    }
+                    ForEach(highlights) { highlightRow($0) }
                 } else {
                     ForEach(headings, id: \.0) { n, name in
                         Button(name) { pick(Place(block: n, frac: 0, page: 0)) }
@@ -80,7 +51,7 @@ struct MarksSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("تم") { dismiss() } }
                 if tab == 1, !highlights.isEmpty {
                     ToolbarItem(placement: .primaryAction) {
-                        ShareLink(item: ([book?.title ?? ""] + highlights.map { "«\($0.text)»" + ($0.page > 0 ? " (صفحة \($0.page))" : "") + ($0.note.map { $0.isEmpty ? "" : "\n" + $0 } ?? "") }).joined(separator: "\n\n"))
+                        ShareLink(item: shared(book?.title ?? "", highlights))
                     }
                 }
             }
@@ -97,6 +68,52 @@ struct MarksSheet: View {
         }
     }
 
+    private func markRow(_ m: Mark) -> some View {
+        Button { pick(m.place) } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                if !m.note.isEmpty { Text(m.note).font(.headline) }
+                if !m.snippet.isEmpty { Text(m.snippet).lineLimit(2).foregroundStyle(m.note.isEmpty ? .primary : .secondary) }
+                Text(line(m.place.page, m.date)).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .swipeActions {
+            Button("حذف", role: .destructive) { library.update(id) { $0.marks.removeAll { $0.id == m.id } } }
+            Button("ملاحظة") { write(m.note, on: m.id) }.tint(.orange)
+        }
+        .contextMenu { Button("اكتب ملاحظة", systemImage: "square.and.pencil") { write(m.note, on: m.id) } }
+    }
+
+    private func highlightRow(_ h: Highlight) -> some View {
+        Button { pick(Place(block: h.block, frac: 0, page: h.page)) } label: {
+            HStack(alignment: .top, spacing: 10) {
+                Capsule().fill(Color(UIColor.highlights[min(max(h.color, 0), 2)])).frame(width: 4)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(h.text).lineLimit(5)
+                    if let n = h.note, !n.isEmpty { Label(n, systemImage: "note.text").font(.subheadline).foregroundStyle(.secondary) }
+                    Text(line(h.page, h.date)).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .swipeActions {
+            Button("حذف", role: .destructive) { library.update(id) { $0.highlights.removeAll { $0.id == h.id } } }
+            Button("ملاحظة") { write(h.note ?? "", on: h.id) }.tint(.orange)
+        }
+        .contextMenu { Button("اكتب ملاحظة", systemImage: "square.and.pencil") { write(h.note ?? "", on: h.id) } }
+    }
+
+    private func write(_ old: String, on target: UUID) { note = old; editing = target }
+
+    private func shared(_ title: String, _ all: [Highlight]) -> String {
+        var parts = [title]
+        for h in all {
+            var s = "«" + h.text + "»"
+            if h.page > 0 { s += " (صفحة \(h.page))" }
+            if let n = h.note, !n.isEmpty { s += "\n" + n }
+            parts.append(s)
+        }
+        return parts.joined(separator: "\n\n")
+    }
+
     private func pick(_ p: Place) { dismiss(); open(p) }
 
     private func line(_ page: Int, _ date: Date) -> String {
@@ -111,7 +128,7 @@ struct SearchSheet: View {
     let open: (Place) -> Void
 
     struct Hit: Identifiable, Sendable { let id: Int; let page: Int; let text: String }
-    static let limit = 300
+    nonisolated static let limit = 300
 
     @State private var query = ""
     @State private var hits: [Hit] = []

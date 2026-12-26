@@ -39,7 +39,7 @@ struct TextReader: UIViewRepresentable {
         t.dataSource = c
         t.delegate = c
         t.resized = { [weak c] in c?.restore() }
-        let tap = UITapGestureRecognizer(target: c, action: #selector(Coordinator.tapped))
+        let tap = UITapGestureRecognizer(target: c, action: #selector(Coordinator.tapped(_:)))
         tap.cancelsTouchesInView = false
         tap.delegate = c
         t.addGestureRecognizer(tap)
@@ -121,7 +121,29 @@ struct TextReader: UIViewRepresentable {
         func scrollViewDidEndDragging(_ s: UIScrollView, willDecelerate more: Bool) { if !more { remember(); parent.onPlace(place) } }
         func scrollViewDidEndDecelerating(_ s: UIScrollView) { remember(); parent.onPlace(place) }
 
-        @objc func tapped() { parent.onTap() }
+        @objc func tapped(_ g: UITapGestureRecognizer) {
+            guard let t = table else { return }
+            // A tap that only drops a selection does nothing else.
+            var selected = false
+            for case let cell as BlockCell in t.visibleCells where cell.deselect() { selected = true }
+            if selected { return }
+            let x = g.location(in: t).x / max(t.bounds.width, 1)
+            guard parent.style.turns, x < 0.27 || x > 0.73 else { return parent.onTap() }
+            // An Arabic book moves on from the left side, an English one from the right.
+            let arabic = parent.blocks[min(max(place.block, 0), parent.blocks.count - 1)].t.isArabic
+            turn(forward: (x < 0.5) == arabic)
+        }
+
+        private func turn(forward: Bool) {
+            guard let t = table else { return }
+            let line = parent.style.uiFont().lineHeight + parent.style.size * parent.style.line
+            // Keeps the last line or so on screen, so nothing cut at the edge is missed.
+            let step = max(t.bounds.height - t.contentInset.top - t.safeAreaInsets.bottom - line * 1.5, line)
+            let lowest = max(-t.contentInset.top, t.contentSize.height + t.contentInset.bottom - t.bounds.height)
+            let y = min(max(t.contentOffset.y + (forward ? step : -step), -t.contentInset.top), lowest)
+            t.setContentOffset(CGPoint(x: 0, y: y), animated: true)
+        }
+        func scrollViewDidEndScrollingAnimation(_ s: UIScrollView) { remember(); parent.onPlace(place) }
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool { true }
 
         func tableView(_ t: UITableView, numberOfRowsInSection s: Int) -> Int { parent.blocks.count }
@@ -163,6 +185,10 @@ struct TextReader: UIViewRepresentable {
             return out
         }
     }
+}
+
+extension String {
+    var isArabic: Bool { unicodeScalars.contains { $0.value >= 0x0600 && $0.value <= 0x06FF } }
 }
 
 final class ReaderTable: UITableView {
@@ -220,7 +246,7 @@ final class BlockCell: UITableViewCell, UITextViewDelegate {
         pageLabel.text = "صفحة \(b.p)"
         pageLabel.textColor = style.inkColor.withAlphaComponent(0.55)
 
-        let arabic = b.t.unicodeScalars.contains { $0.value >= 0x0600 && $0.value <= 0x06FF }
+        let arabic = b.t.isArabic
         let p = NSMutableParagraphStyle()
         p.baseWritingDirection = arabic ? .rightToLeft : .leftToRight
         p.alignment = b.h ? .center : style.justify ? .justified : arabic ? .right : .left
@@ -233,6 +259,12 @@ final class BlockCell: UITableViewCell, UITextViewDelegate {
         }
         text.attributedText = s
         contentView.backgroundColor = flash ? UIColor.systemOrange.withAlphaComponent(0.22) : .clear
+    }
+
+    func deselect() -> Bool {
+        guard text.selectedRange.length > 0 else { return false }
+        text.selectedRange = NSRange(location: 0, length: 0)
+        return true
     }
 
     func textView(_ t: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {

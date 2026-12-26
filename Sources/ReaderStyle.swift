@@ -11,6 +11,9 @@ struct ReaderStyle: Codable, Equatable {
     var ink = "3B2F20"
     /// nil = leave the screen as it is.
     var brightness: Double?
+    /// Tapping the sides turns the page. Optional, so older saved settings still load.
+    var tapTurns: Bool?
+    var turns: Bool { tapTurns ?? true }
 
     struct Theme: Identifiable { let name, back, ink: String; var id: String { back } }
     static let themes = [
@@ -140,6 +143,9 @@ struct StyleSheet: View {
                     Toggle("خط عريض", isOn: $store.style.bold)
                     Toggle("ضبط أطراف الأسطر", isOn: $store.style.justify)
                 }
+                Section {
+                    Toggle("قلب الصفحة بلمسة", isOn: Binding(get: { store.style.turns }, set: { store.style.tapTurns = $0 }))
+                } footer: { Text("المس طرف الشاشة للصفحة الثانية، والوسط يطلع الأزرار.") }
             }
         }
     }

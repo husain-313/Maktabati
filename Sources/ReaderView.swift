@@ -27,6 +27,7 @@ struct ReaderView: View {
     @State private var sliding = false
     @State private var screen: CGFloat?
     @State private var lookup: Lookup?
+    @State private var tick = Date()
     @State private var translating = false
     @State private var toTranslate = ""
     /// Words before each paragraph, for the time left.
@@ -93,7 +94,7 @@ struct ReaderView: View {
         .onAppear { screen = UIScreen.main.brightness; light(); UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { unlight(); UIApplication.shared.isIdleTimerDisabled = false }
         .onChange(of: style.brightness) { light() }
-        .onChange(of: phase) { _, now in if now == .active { light() } else if now == .background { unlight() } }
+        .onChange(of: phase) { _, now in if now == .active { light(); tick = Date() } else if now == .background { unlight() } }
         .sheet(item: $panel) { p in
             Group {
                 switch p {
@@ -209,6 +210,7 @@ struct ReaderView: View {
         slider = fraction(place)
         jump = Jump(place: place)
         loaded = true
+        tick = Date()
         library.update(id) { $0.opened = Date() }
         #if DEBUG
         await pose()
@@ -247,6 +249,9 @@ struct ReaderView: View {
     private func moved(_ p: Place) {
         // The text position is worth keeping while its page is still the one on screen.
         if p.block < 0, place.block >= 0, place.page == p.page { return }
+        // A page left open longer than five minutes is somebody who walked away.
+        library.read(seconds: Int(min(Date().timeIntervalSince(tick), 300)))
+        tick = Date()
         place = p
         if !sliding { slider = fraction(p) }
         let f = fraction(p), m = mode

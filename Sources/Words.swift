@@ -8,6 +8,7 @@ struct Word: Codable, Identifiable, Sendable {
     var sentence: String
     var book: String
     var date = Date()
+    var known: Bool?
 }
 
 /// What was picked in the text, on its way to the dictionary or the translator.
@@ -51,6 +52,7 @@ struct WordsSheet: View {
     @EnvironmentObject var library: Library
     @Environment(\.dismiss) private var dismiss
     @State private var lookup: Lookup?
+    @State private var reviewing = false
 
     var body: some View {
         NavigationStack {
@@ -83,7 +85,67 @@ struct WordsSheet: View {
                     }
                 }
             }
+            .safeAreaInset(edge: .bottom) {
+                if library.words.contains(where: { $0.known != true }) {
+                    Button("راجع كلماتي", systemImage: "rectangle.on.rectangle") { reviewing = true }
+                        .buttonStyle(.borderedProminent).controlSize(.large).padding(.bottom, 8)
+                }
+            }
+            .sheet(isPresented: $reviewing) { ReviewSheet() }
             .sheet(item: $lookup) { DictionarySheet(text: $0.text).ignoresSafeArea() }
         }
+    }
+}
+
+/// Flashcards of the words not known yet.
+struct ReviewSheet: View {
+    @EnvironmentObject var library: Library
+    @Environment(\.dismiss) private var dismiss
+    @State private var cards: [Word] = []
+    @State private var at = 0
+    @State private var hint = false
+    @State private var lookup: Lookup?
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if at < cards.count {
+                    card(cards[at])
+                } else {
+                    ContentUnavailableView("خلصت المراجعة", systemImage: "checkmark.circle", description: Text("الكلمات اللي ما عرفتها ترجع لك المرة الجاية."))
+                }
+            }
+            .navigationTitle(at < cards.count ? "\(at + 1) من \(cards.count)" : "المراجعة")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("تم") { dismiss() } } }
+            .sheet(item: $lookup) { DictionarySheet(text: $0.text).ignoresSafeArea() }
+        }
+        .onAppear { if cards.isEmpty { cards = library.words.filter { $0.known != true }.shuffled() } }
+    }
+
+    private func card(_ w: Word) -> some View {
+        VStack(spacing: 22) {
+            Spacer()
+            Text(w.text).font(.largeTitle.bold()).multilineTextAlignment(.center)
+            if hint {
+                Text(w.sentence).font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            } else {
+                Button("شوف الجملة") { hint = true }
+            }
+            Button("المعنى", systemImage: "character.book.closed") { lookup = Lookup(text: w.text) }
+            Spacer()
+            HStack(spacing: 12) {
+                Button { next(w, known: false) } label: { Text("ما عرفتها").frame(maxWidth: .infinity) }.buttonStyle(.bordered)
+                Button { next(w, known: true) } label: { Text("عرفتها").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent)
+            }
+            .controlSize(.large)
+        }
+        .padding(24)
+    }
+
+    private func next(_ w: Word, known: Bool) {
+        library.setKnown(w.id, known)
+        hint = false
+        at += 1
     }
 }

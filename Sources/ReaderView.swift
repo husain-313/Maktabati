@@ -1,4 +1,5 @@
 import SwiftUI
+import Translation
 
 struct ReaderView: View {
     @EnvironmentObject var library: Library
@@ -25,6 +26,12 @@ struct ReaderView: View {
     @State private var slider = 0.0
     @State private var sliding = false
     @State private var screen: CGFloat?
+    @State private var lookup: Lookup?
+    @State private var translating = false
+    @State private var toTranslate = ""
+    /// Words before each paragraph, for the time left.
+    @State private var counts: [Int] = []
+    @State private var headings: [Int] = []
 
     private var book: Book? { library.book(id) }
     private var style: ReaderStyle { styles.style }
@@ -40,7 +47,15 @@ struct ReaderView: View {
                                onTap: toggleBars,
                                onHighlight: { h in library.update(id) { $0.highlights.append(h) } },
                                onUnhighlight: { ids in library.update(id) { $0.highlights.removeAll { ids.contains($0.id) } } },
-                               onMark: addMark)
+                               onMark: addMark,
+                               onMeaning: { p in library.keep(p, from: book.title); lookup = Lookup(text: p.text) },
+                               onTranslate: { p in
+                                   if p.isWord { library.keep(p, from: book.title) }
+                                   toTranslate = p.text
+                                   translating = true
+                               })
+                        .sheet(item: $lookup) { DictionarySheet(text: $0.text).ignoresSafeArea().presentationDetents([.medium, .large]) }
+                        .translationPresentation(isPresented: $translating, text: toTranslate)
                         .ignoresSafeArea(edges: .bottom)
                 } else {
                     PageReader(url: Library.file(book), style: style, jump: jump,
@@ -131,7 +146,13 @@ struct ReaderView: View {
                 Button {
                     typedPage = ""
                     askPage = (book?.pages ?? 0) > 0
-                } label: { Text(whereAmI).font(.footnote).monospacedDigit().frame(minHeight: 44) }
+                } label: {
+                    VStack(spacing: 2) {
+                        Text(whereAmI).font(.footnote).monospacedDigit()
+                        if let timeLeft, !sliding { Text(timeLeft).font(.caption2).foregroundStyle(.secondary) }
+                    }
+                    .frame(minHeight: 44)
+                }
                     .buttonStyle(.plain)
                 Spacer()
                 Button { addMark(place) } label: { Label("وقفت هنا", systemImage: "bookmark.fill").font(.subheadline.weight(.semibold)) }
@@ -156,6 +177,16 @@ struct ReaderView: View {
         return "صفحة \(max(page, 1)) من \(n) · \(percent)"
     }
 
+    /// At an ordinary 180 words a minute, to the end of the chapter, or of the book when it has none.
+    private var timeLeft: String? {
+        guard mode == .text, counts.count == blocks.count + 1, place.block >= 0, place.block < blocks.count else { return nil }
+        let next = headings.first { $0 > place.block }
+        let inPlace = Double(counts[place.block + 1] - counts[place.block]) * place.frac
+        let minutes = Int(((Double(counts[next ?? blocks.count] - counts[place.block]) - inPlace) / 180).rounded(.up))
+        let what = headings.isEmpty ? "للكتاب" : "للفصل"
+        return minutes < 60 ? "باقي \(what) \(max(minutes, 1)) د تقريباً" : "باقي \(what) \(minutes / 60) س و\(minutes % 60) د تقريباً"
+    }
+
     // MARK: Moving
 
     private func open() async {
@@ -166,6 +197,12 @@ struct ReaderView: View {
                 (try? Data(contentsOf: Library.textFile(id))).flatMap { try? JSONDecoder().decode([Block].self, from: $0) } ?? []
             }.value
         }
+        let all = blocks
+        counts = await Task.detached(priority: .userInitiated) {
+            var sum = 0
+            return [0] + all.map { sum += $0.t.split(whereSeparator: \.isWhitespace).count; return sum }
+        }.value
+        headings = all.indices.filter { all[$0].h }
         mode = blocks.isEmpty ? .page : book.mode
         if mode == .page, book.kind != .pdf { dismiss(); library.message = "ملف هالكتاب ناقص. احذفه وضيفه مرة ثانية."; return }
         place = resolved(book.place)
@@ -273,6 +310,12 @@ struct ReaderView: View {
         case "style": panel = .style
         case "search": panel = .search
         case "marks": panel = .marks
+        case "meaning":
+            if let i = blocks.firstIndex(where: { !$0.h }), let p = Picked(NSRange(location: 0, length: 7), in: blocks[i].t) {
+                library.keep(p, from: book?.title ?? "")
+                lookup = Lookup(text: p.text)
+                print("PICKED [\(p.text)] [\(p.sentence)]")
+            }
         default: break
         }
         print("SHOT \(shot) blocks=\(blocks.count) place=\(place) mode=\(mode) first=\(blocks.prefix(4).map { "\($0.p):\($0.t.count)" })")

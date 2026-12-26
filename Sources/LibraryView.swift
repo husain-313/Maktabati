@@ -26,6 +26,7 @@ struct LibraryView: View {
     @State private var query = ""
     @State private var pick = Pick.books(.religious)
     @State private var picking = false
+    @State private var showWords = false
     @State private var opened: Opened?
     @State private var editing: Book?
     @State private var deleting: Book?
@@ -67,6 +68,9 @@ struct LibraryView: View {
             .navigationTitle("مكتبتي")
             .searchable(text: $query, prompt: "اسم الكتاب أو المؤلف")
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { showWords = true } label: { Image(systemName: "character.book.closed") }.accessibilityLabel("كلماتي")
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Menu { addMenu } label: { Image(systemName: "plus") }.accessibilityLabel("ضيف كتاب")
                 }
@@ -93,6 +97,7 @@ struct LibraryView: View {
         }
         .fullScreenCover(item: $opened) { ReaderView(id: $0.id, shot: shot) }
         .sheet(item: $editing) { EditSheet(book: $0) }
+        .sheet(isPresented: $showWords) { WordsSheet() }
         .alert("تحذف الكتاب؟", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { b in
             Button("احذف", role: .destructive) { library.delete(b.id) }
             Button("إلغاء", role: .cancel) {}
@@ -206,11 +211,12 @@ struct LibraryView: View {
         fflush(stdout)
         shot = name
         if name.hasPrefix("library") { return }
+        if name == "words" { showWords = true; print("SHOT words"); fflush(stdout); return }
         let dark = name == "dark" || name == "pagedark"
         styles.style.back = dark ? "000000" : "F6ECD7"
         styles.style.ink = dark ? "BDBDBF" : "3B2F20"
         try? await Task.sleep(for: .milliseconds(600))
-        let kind: BookKind = name == "dark" || name == "search" ? .epub : .pdf
+        let kind: BookKind = ["dark", "search", "meaning"].contains(name) ? .epub : .pdf
         if let b = library.books.first(where: { $0.kind == kind }) { opened = Opened(id: b.id) }
     }
     #endif

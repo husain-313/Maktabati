@@ -18,6 +18,8 @@ struct TextReader: UIViewRepresentable {
     var onHighlight: (Highlight) -> Void
     var onUnhighlight: ([UUID]) -> Void
     var onMark: (Place) -> Void
+    var onMeaning: (Picked) -> Void
+    var onTranslate: (Picked) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -145,7 +147,12 @@ struct TextReader: UIViewRepresentable {
                                                        text: ns.substring(with: range), color: n, page: block.p))
                 }
             }
-            var out: [UIMenuElement] = [UIMenu(title: "تظليل", children: colors)]
+            var out: [UIMenuElement] = []
+            if let picked = Picked(range, in: block.t) {
+                if picked.isWord { out.append(UIAction(title: "المعنى") { [weak self] _ in self?.parent.onMeaning(picked) }) }
+                out.append(UIAction(title: "ترجمة") { [weak self] _ in self?.parent.onTranslate(picked) })
+            }
+            out.append(UIMenu(title: "تظليل", children: colors))
             let touched = (marks[i] ?? []).filter { NSIntersectionRange($0.range, range).length > 0 }.map(\.id)
             if !touched.isEmpty {
                 out.append(UIAction(title: "شيل التظليل") { [weak self] _ in self?.parent.onUnhighlight(touched) })
@@ -229,6 +236,7 @@ final class BlockCell: UITableViewCell, UITextViewDelegate {
     }
 
     func textView(_ t: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
-        UIMenu(children: (menu?(range) ?? []) + suggestedActions)
+        // Our own "المعنى" and "ترجمة" replace the system's pair, so the words get saved.
+        UIMenu(children: (menu?(range) ?? []) + suggestedActions.filter { ($0 as? UIMenu)?.identifier != .lookup })
     }
 }

@@ -8,7 +8,8 @@ struct MarksSheet: View {
     let open: (Place) -> Void
 
     @State private var tab = 0
-    @State private var editing: Mark?
+    /// The mark or highlight whose note is being written.
+    @State private var editing: UUID?
     @State private var note = ""
 
     var body: some View {
@@ -28,9 +29,9 @@ struct MarksSheet: View {
                         }
                         .swipeActions {
                             Button("حذف", role: .destructive) { library.update(id) { $0.marks.removeAll { $0.id == m.id } } }
-                            Button("ملاحظة") { note = m.note; editing = m }.tint(.orange)
+                            Button("ملاحظة") { note = m.note; editing = m.id }.tint(.orange)
                         }
-                        .contextMenu { Button("اكتب ملاحظة", systemImage: "square.and.pencil") { note = m.note; editing = m } }
+                        .contextMenu { Button("اكتب ملاحظة", systemImage: "square.and.pencil") { note = m.note; editing = m.id } }
                     }
                 } else if tab == 1 {
                     ForEach(highlights) { h in
@@ -39,13 +40,16 @@ struct MarksSheet: View {
                                 Capsule().fill(Color(UIColor.highlights[min(max(h.color, 0), 2)])).frame(width: 4)
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(h.text).lineLimit(5)
+                                    if let n = h.note, !n.isEmpty { Label(n, systemImage: "note.text").font(.subheadline).foregroundStyle(.secondary) }
                                     Text(line(h.page, h.date)).font(.caption).foregroundStyle(.secondary)
                                 }
                             }
                         }
                         .swipeActions {
                             Button("حذف", role: .destructive) { library.update(id) { $0.highlights.removeAll { $0.id == h.id } } }
+                            Button("ملاحظة") { note = h.note ?? ""; editing = h.id }.tint(.orange)
                         }
+                        .contextMenu { Button("اكتب ملاحظة", systemImage: "square.and.pencil") { note = h.note ?? ""; editing = h.id } }
                     }
                 } else {
                     ForEach(headings, id: \.0) { n, name in
@@ -76,15 +80,16 @@ struct MarksSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("تم") { dismiss() } }
                 if tab == 1, !highlights.isEmpty {
                     ToolbarItem(placement: .primaryAction) {
-                        ShareLink(item: ([book?.title ?? ""] + highlights.map { "«\($0.text)»" + ($0.page > 0 ? " (صفحة \($0.page))" : "") }).joined(separator: "\n\n"))
+                        ShareLink(item: ([book?.title ?? ""] + highlights.map { "«\($0.text)»" + ($0.page > 0 ? " (صفحة \($0.page))" : "") + ($0.note.map { $0.isEmpty ? "" : "\n" + $0 } ?? "") }).joined(separator: "\n\n"))
                     }
                 }
             }
-            .alert("ملاحظة على الإشارة", isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } }), presenting: editing) { m in
+            .alert("ملاحظة", isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } }), presenting: editing) { target in
                 TextField("مثلاً: بداية باب العلم", text: $note)
                 Button("حفظ") {
                     library.update(id) { b in
-                        if let i = b.marks.firstIndex(where: { $0.id == m.id }) { b.marks[i].note = note }
+                        if let i = b.marks.firstIndex(where: { $0.id == target }) { b.marks[i].note = note }
+                        if let i = b.highlights.firstIndex(where: { $0.id == target }) { b.highlights[i].note = note }
                     }
                 }
                 Button("إلغاء", role: .cancel) {}

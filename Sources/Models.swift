@@ -31,6 +31,8 @@ struct Highlight: Codable, Identifiable, Sendable {
     var color: Int
     var page: Int
     var date = Date()
+    /// Optional, so books saved by 1.0 and 1.1 still open.
+    var note: String?
     var range: NSRange { NSRange(location: start, length: length) }
 }
 

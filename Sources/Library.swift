@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 @MainActor
 final class Library: ObservableObject {
     @Published private(set) var books: [Book] = []
+    @Published private(set) var words: [Word] = []
     @Published var busy: String?
     @Published var message: String?
     /// Files copied into the app's folder from a computer, waiting to be added.
@@ -15,6 +16,7 @@ final class Library: ObservableObject {
     nonisolated static func file(_ b: Book) -> URL { folder(b.id).appending(path: "book." + b.kind.rawValue) }
     nonisolated static func textFile(_ id: UUID) -> URL { folder(id).appending(path: "text.json") }
     nonisolated static func cover(_ id: UUID) -> URL { folder(id).appending(path: "cover.jpg") }
+    nonisolated private static var wordsFile: URL { root.appending(path: "words.json") }
     nonisolated private static var index: URL { root.appending(path: "library.json") }
 
     init() {
@@ -27,8 +29,18 @@ final class Library: ObservableObject {
                 try? FileManager.default.copyItem(at: Self.index, to: Self.root.appending(path: "library-\(Int(Date().timeIntervalSince1970)).bak"))
             }
         }
+        words = (try? Data(contentsOf: Self.wordsFile)).flatMap { try? JSONDecoder().decode([Word].self, from: $0) } ?? []
         findWaiting()
     }
+
+    /// The newest first, each word once.
+    func keep(_ p: Picked, from book: String) {
+        words.removeAll { $0.text == p.text }
+        words.insert(Word(text: p.text, sentence: p.sentence, book: book), at: 0)
+        saveWords()
+    }
+    func removeWords(_ at: IndexSet) { words.remove(atOffsets: at); saveWords() }
+    private func saveWords() { try? JSONEncoder().encode(words).write(to: Self.wordsFile, options: .atomic) }
 
     private func save() {
         do { try JSONEncoder().encode(books).write(to: Self.index, options: .atomic) }

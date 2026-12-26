@@ -28,10 +28,11 @@ struct TextReader: UIViewRepresentable {
         t.separatorStyle = .none
         t.allowsSelection = false
         t.showsVerticalScrollIndicator = false
+        // The insets keep the first and last lines clear of the bars.
         // A tap on the status bar must not lose the reader's place.
         t.scrollsToTop = false
         t.estimatedRowHeight = 180
-        t.contentInset = UIEdgeInsets(top: 12, left: 0, bottom: 60, right: 0)
+        t.contentInset = UIEdgeInsets(top: 58, left: 0, bottom: 130, right: 0)
         t.register(BlockCell.self, forCellReuseIdentifier: "b")
         t.dataSource = c
         t.delegate = c
@@ -98,16 +99,17 @@ struct TextReader: UIViewRepresentable {
             }
             let r = t.rectForRow(at: path)
             let lowest = max(-t.contentInset.top, t.contentSize.height + t.contentInset.bottom - t.bounds.height)
-            let y = place.frac > 0 ? r.minY + r.height * place.frac : r.minY - t.contentInset.top
+            let y = r.minY + r.height * place.frac - t.contentInset.top
             t.setContentOffset(CGPoint(x: 0, y: min(max(y, -t.contentInset.top), lowest)), animated: false)
         }
 
         private func remember() {
             guard let t = table else { return }
-            let y = max(t.contentOffset.y + 14, 1)
+            // The reading line sits just under the top bar, the same spot restore() uses.
+            let y = max(t.contentOffset.y + t.contentInset.top, 1)
             guard let path = t.indexPathForRow(at: CGPoint(x: t.bounds.midX, y: y)) else { return }
             let r = t.rectForRow(at: path)
-            let frac = r.height > 0 ? Double((t.contentOffset.y - r.minY) / r.height) : 0
+            let frac = r.height > 0 ? Double((y - r.minY) / r.height) : 0
             place = Place(block: path.row, frac: min(max(frac, 0), 0.99), page: parent.blocks[path.row].p)
         }
 

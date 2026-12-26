@@ -3,7 +3,13 @@ on: workflow_dispatch
 jobs:
   check:
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: a, shots: "library text marks resume library2" }
+          - { name: b, shots: "dark page pagedark style search" }
     steps:
       - uses: actions/checkout@v4
       - name: Build
@@ -22,12 +28,15 @@ jobs:
           mkdir shots
           DATA=$(xcrun simctl get_app_container "$ID" $B data)
           mkdir -p "$DATA/Documents"; cp Samples/* "$DATA/Documents/"
-          for S in library text dark page pagedark style search marks resume library2; do
+          for S in ${{ matrix.shots }}; do
             xcrun simctl launch --terminate-running-process --stdout="$PWD/shots/$S.log" "$ID" $B -shot $S
-            sleep 12
+            # Wait for the app to say it is ready, then let the screen settle.
+            case $S in library*) W=BOOKS;; *) W=SHOT;; esac
+            for _ in $(seq 40); do grep -q "$W" "shots/$S.log" 2>/dev/null && break; sleep 0.5; done
+            sleep 2.5
             xcrun simctl io "$ID" screenshot "shots/$S.png"
           done
           cat shots/*.log
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: shots, path: shots, retention-days: 2 }
+        with: { name: "shots-${{ matrix.name }}", path: shots, retention-days: 2 }

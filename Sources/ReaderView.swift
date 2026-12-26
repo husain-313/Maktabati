@@ -265,7 +265,7 @@ struct ReaderView: View {
         switch shot {
         case "text":
             go(Place(block: -1, frac: 0, page: 3), keep: false)
-            let n = place.block
+            let n = place.block + 1
             library.update(id) { $0.highlights = [Highlight(block: n, start: 0, length: 30, text: String(blocks[n].t.prefix(30)), color: 0, page: 3)] }
             addMark(place)
         case "resume": bars = false

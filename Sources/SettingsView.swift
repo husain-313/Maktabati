@@ -4,10 +4,9 @@ struct SettingsView: View {
     @EnvironmentObject var settings: AppSettings
     @EnvironmentObject var styles: StyleStore
     @EnvironmentObject var library: Library
-    @Environment(\.openURL) private var openURL
+    @EnvironmentObject var updater: Updater
     @State private var size: String?
 
-    private var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "" }
 
     private var custom: Binding<Color> {
         Binding(get: { Color(UIColor(hex: settings.accent)) }, set: { settings.accent = UIColor($0).hex })
@@ -53,16 +52,28 @@ struct SettingsView: View {
                     Stepper(L("Daily goal: \(settings.goal) min", "هدف اليوم: \(settings.goal) دقيقة"), value: $settings.goal, in: 5...240, step: 5)
                 }
                 Section {
-                    LabeledContent(L("Version", "النسخة"), value: version)
-                    Button(L("Check for updates", "شوف التحديثات"), systemImage: "arrow.down.circle") {
-                        openURL(URL(string: "https://github.com/husain-313/Maktabati/releases/latest")!)
+                    LabeledContent(L("Version", "النسخة"), value: Updater.version)
+                    Button { Task { await updater.update() } } label: {
+                        HStack {
+                            Label(updater.newer.map { L("Download \($0)", "حمّل \($0)") } ?? L("Update the app", "حدّث التطبيق"), systemImage: "arrow.down.circle.fill")
+                            Spacer()
+                            switch updater.state {
+                            case .checking, .downloading: ProgressView()
+                            case .latest: Text(L("Up to date", "عندك آخر نسخة")).foregroundStyle(.secondary)
+                            default: EmptyView()
+                            }
+                        }
+                    }
+                    if case .failed(let why) = updater.state {
+                        Text(why).font(.subheadline).foregroundStyle(.red)
+                        Button(L("Change the key", "غيّر المفتاح")) { updater.askKey = true }
                     }
                     NavigationLink(L("What's new", "شنو الجديد")) { NewsView() }
                 } header: {
                     Text(L("Updates", "التحديثات"))
                 } footer: {
-                    Text(L("Opens the download page on GitHub, where you need to be signed in. Install a newer version over this one to keep your books.",
-                           "يفتح صفحة التحميل في جيت هب، ولازم تكون مسجل دخولك فيها. ركب النسخة الجديدة فوق هذي عشان تبقى كتبك."))
+                    Text(L("Downloads the new version, then hands it to your signing app. Install it over this one to keep your books.",
+                           "يحمل النسخة الجديدة ويعطيها لتطبيق التوقيع. ركبها فوق هذي عشان تبقى كتبك."))
                 }
                 Section(L("Storage", "التخزين")) {
                     LabeledContent(L("Books", "الكتب"), value: "\(library.books.count)")
@@ -71,6 +82,8 @@ struct SettingsView: View {
             }
             .navigationTitle(L("Settings", "الإعدادات"))
         }
+        .sheet(isPresented: $updater.askKey) { UpdateKeySheet() }
+        .sheet(item: $updater.file) { FileShareSheet(url: $0.url).ignoresSafeArea().presentationDetents([.medium, .large]) }
         .task(id: library.books.count) {
             let bytes = await Task.detached { () -> Int64 in
                 let all = FileManager.default.enumerator(at: Library.root, includingPropertiesForKeys: [.fileSizeKey])
@@ -85,7 +98,8 @@ struct SettingsView: View {
 
 struct NewsView: View {
     private var news: [(String, [String])] {
-        [("2.2", [L("Your own categories, and one tap to add books", "تصنيفات من عندك، وإضافة الكتب بضغطة وحدة")]),
+        [("2.3", [L("Update button that downloads the new version by itself", "زر تحديث يحمل النسخة الجديدة بروحه")]),
+         ("2.2", [L("Your own categories, and one tap to add books", "تصنيفات من عندك، وإضافة الكتب بضغطة وحدة")]),
          ("2.1", [L("Read the text off scanned pages, to select and highlight it", "قراءة النص من الصفحات المصورة، عشان تحدد وتظلل")]),
          ("2.0", [L("New look, with tabs and a settings screen", "شكل جديد بتبويبات وشاشة إعدادات"),
                   L("English and Arabic", "إنجليزي وعربي"),

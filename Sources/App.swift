@@ -6,6 +6,7 @@ struct MaktabatiApp: App {
     @StateObject private var styles = StyleStore()
     @StateObject private var settings = AppSettings()
     @StateObject private var router = Router()
+    @StateObject private var updater = Updater()
 
     var body: some Scene {
         WindowGroup {
@@ -24,6 +25,7 @@ struct MaktabatiApp: App {
             .environmentObject(styles)
             .environmentObject(settings)
             .environmentObject(router)
+            .environmentObject(updater)
         }
     }
 
@@ -62,6 +64,7 @@ struct MaktabatiApp: App {
 }
 
 struct RootView: View {
+    @EnvironmentObject var updater: Updater
     @EnvironmentObject var library: Library
     @EnvironmentObject var router: Router
     @Environment(\.scenePhase) private var phase
@@ -71,7 +74,7 @@ struct RootView: View {
             LibraryView().tabItem { Label(L("Library", "المكتبة"), systemImage: "books.vertical") }.tag(Router.Tab.library)
             NotebookView().tabItem { Label(L("Notebook", "دفتري"), systemImage: "highlighter") }.tag(Router.Tab.notebook)
             WordsView().tabItem { Label(L("Words", "كلماتي"), systemImage: "character.book.closed") }.tag(Router.Tab.words)
-            SettingsView().tabItem { Label(L("Settings", "الإعدادات"), systemImage: "gearshape") }.tag(Router.Tab.settings)
+            SettingsView().tabItem { Label(L("Settings", "الإعدادات"), systemImage: "gearshape") }.badge(updater.newer == nil ? 0 : 1).tag(Router.Tab.settings)
         }
         .fullScreenCover(item: $router.opened) { ReaderView(id: $0.id, start: $0.place) }
         .alert(L("Notice", "تنبيه"), isPresented: Binding(get: { library.message != nil }, set: { if !$0 { library.message = nil } })) {
@@ -81,6 +84,7 @@ struct RootView: View {
             router.tab = .library
             Task { await library.add([url]) }
         }
+        .task { await updater.peek() }
         .onChange(of: phase) { _, now in if now == .active, library.busy == nil { library.findWaiting() } }
     }
 }

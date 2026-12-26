@@ -139,7 +139,9 @@ final class TouchTests: XCTestCase {
         for _ in 0..<6 where !(button.waitForExistence(timeout: 5) && button.isHittable) { app.swipeUp() }
         button.tap()
         let saved = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'is saved in Files'")).firstMatch
-        XCTAssertTrue(saved.waitForExistence(timeout: 90), "nothing was downloaded")
+        let done = saved.waitForExistence(timeout: 90)
+        if !done { picture(app, "update-failed") }
+        XCTAssertTrue(done, "nothing was downloaded")
         sleep(3)
         picture(app, "update")
     }

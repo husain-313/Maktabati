@@ -57,6 +57,8 @@ struct TextReader: UIViewRepresentable {
         press.minimumPressDuration = 0.4
         press.cancelsTouchesInView = false
         press.delegate = c
+        // A long press that ends isn't also a tap.
+        tap.require(toFail: press)
         t.addGestureRecognizer(press)
         c.apply(self, first: true)
         return t
@@ -509,7 +511,12 @@ final class BlockCell: UITableViewCell, UITextViewDelegate {
 
     /// Selects the word at a point, or the nearest one on its line.
     func selectWord(at p: CGPoint, in table: UITableView) -> NSRange? {
-        guard let i = letter(at: p, in: table) else { return nil }
+        guard text.textStorage.length > 0 else { return nil }
+        // Between two paragraphs counts as the paragraph above.
+        var q = text.convert(p, from: table)
+        q.x = min(max(q.x, 1), max(text.bounds.width - 1, 1))
+        q.y = min(max(q.y, 1), max(text.bounds.height - 1, 1))
+        let i = text.layoutManager.characterIndex(for: q, in: text.textContainer, fractionOfDistanceBetweenInsertionPoints: nil)
         var found: NSRange?
         let all = text.textStorage.string as NSString
         all.enumerateSubstrings(in: all.paragraphRange(for: NSRange(location: min(i, all.length - 1), length: 0)), options: [.byWords, .substringNotRequired]) { _, r, _, stop in

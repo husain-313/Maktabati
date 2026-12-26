@@ -45,6 +45,7 @@ struct SettingsView: View {
                     }
                 }
                 Section(L("Reading", "القراءة")) {
+                    NavigationLink(L("Categories", "التصنيفات")) { ShelvesView() }
                     NavigationLink(L("Font, colours and page", "الخط والألوان والصفحة")) {
                         StyleSheet(textMode: true, preview: true)
                             .navigationTitle(L("Reading page", "شكل القراءة")).navigationBarTitleDisplayMode(.inline)
@@ -84,7 +85,8 @@ struct SettingsView: View {
 
 struct NewsView: View {
     private var news: [(String, [String])] {
-        [("2.1", [L("Read the text off scanned pages, to select and highlight it", "قراءة النص من الصفحات المصورة، عشان تحدد وتظلل")]),
+        [("2.2", [L("Your own categories, and one tap to add books", "تصنيفات من عندك، وإضافة الكتب بضغطة وحدة")]),
+         ("2.1", [L("Read the text off scanned pages, to select and highlight it", "قراءة النص من الصفحات المصورة، عشان تحدد وتظلل")]),
          ("2.0", [L("New look, with tabs and a settings screen", "شكل جديد بتبويبات وشاشة إعدادات"),
                   L("English and Arabic", "إنجليزي وعربي"),
                   L("Dark mode and app colours", "الوضع الداكن وألوان التطبيق"),

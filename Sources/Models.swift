@@ -39,17 +39,12 @@ struct Highlight: Codable, Identifiable, Sendable {
 enum BookKind: String, Codable, Sendable { case pdf, epub, txt }
 enum ReadMode: String, Codable, Sendable { case text, page }
 
-enum Shelf: String, Codable, CaseIterable, Identifiable, Sendable {
-    case religious, novel
-    var id: String { rawValue }
-    var name: String { self == .religious ? L("Religious", "كتب دينية") : L("Novels", "روايات") }
-}
-
 struct Book: Codable, Identifiable, Sendable {
     var id = UUID()
     var title: String
     var author = ""
-    var shelf: Shelf
+    /// The reader's own category, or nil. Up to 2.1 this was "religious" or "novel".
+    var shelf: String?
     var source: String
     var kind: BookKind
     var hasText = false

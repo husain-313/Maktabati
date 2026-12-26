@@ -20,11 +20,15 @@ final class Library: ObservableObject {
     nonisolated private static var wordsFile: URL { root.appending(path: "words.json") }
     nonisolated private static var index: URL { root.appending(path: "library.json") }
 
+    /// The reader's categories, in their order.
+    @Published private(set) var shelves = UserDefaults.standard.stringArray(forKey: "shelves") ?? []
+
     init() {
         try? FileManager.default.createDirectory(at: Self.root, withIntermediateDirectories: true)
         if let data = try? Data(contentsOf: Self.index) {
             if let saved = try? JSONDecoder().decode([Book].self, from: data) {
                 books = saved
+                keepOldShelves()
             } else {
                 // Never overwrite a list we couldn't read.
                 try? FileManager.default.copyItem(at: Self.index, to: Self.root.appending(path: "library-\(Int(Date().timeIntervalSince1970)).bak"))
@@ -97,6 +101,43 @@ final class Library: ObservableObject {
         try? FileManager.default.removeItem(at: Self.folder(id))
     }
 
+    // MARK: Categories
+
+    /// The two fixed shelves of the first versions become ordinary categories.
+    private func keepOldShelves() {
+        for (old, name) in [("religious", L("Religious", "كتب دينية")), ("novel", L("Novels", "روايات"))] where books.contains(where: { $0.shelf == old }) {
+            for i in books.indices where books[i].shelf == old { books[i].shelf = name }
+            addShelf(name)
+            save()
+        }
+    }
+    private func saveShelves() { UserDefaults.standard.set(shelves, forKey: "shelves") }
+
+    /// The name as it was kept, or nil when it was blank.
+    @discardableResult
+    func addShelf(_ raw: String) -> String? {
+        let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return nil }
+        if !shelves.contains(name) { shelves.append(name); saveShelves() }
+        return name
+    }
+    func renameShelf(_ old: String, to raw: String) {
+        let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name != old, let i = shelves.firstIndex(of: old) else { return }
+        if shelves.contains(name) { shelves.remove(at: i) } else { shelves[i] = name }
+        for i in books.indices where books[i].shelf == old { books[i].shelf = name }
+        saveShelves()
+        save()
+    }
+    /// The books stay, without a category.
+    func removeShelf(_ name: String) {
+        shelves.removeAll { $0 == name }
+        for i in books.indices where books[i].shelf == name { books[i].shelf = nil }
+        saveShelves()
+        save()
+    }
+    func moveShelves(_ from: IndexSet, _ to: Int) { shelves.move(fromOffsets: from, toOffset: to); saveShelves() }
+
     // MARK: Adding books
 
     func findWaiting() {
@@ -109,7 +150,7 @@ final class Library: ObservableObject {
         url.deletingPathExtension().lastPathComponent.precomposedStringWithCanonicalMapping.trimmingCharacters(in: .whitespaces)
     }
 
-    func add(_ urls: [URL], to shelf: Shelf) async {
+    func add(_ urls: [URL]) async {
         guard busy == nil else { return }
         // Texts go last, so each one finds the PDF it belongs to.
         let ordered = urls.sorted { ($0.pathExtension.lowercased() == "txt" ? 1 : 0) < ($1.pathExtension.lowercased() == "txt" ? 1 : 0) }
@@ -123,7 +164,7 @@ final class Library: ObservableObject {
             if url.pathExtension.lowercased() == "txt",
                let owner = books.first(where: { $0.kind == .pdf && !$0.hasText && $0.source == base }) {
                 ok = await attach(url, to: owner.id)
-            } else if let book = await Task.detached(priority: .userInitiated, operation: { Self.make(url, shelf: shelf) }).value {
+            } else if let book = await Task.detached(priority: .userInitiated, operation: { Self.make(url) }).value {
                 books.insert(book, at: 0)
                 save()
                 ok = true
@@ -173,12 +214,12 @@ final class Library: ObservableObject {
         return ok
     }
 
-    nonisolated private static func make(_ url: URL, shelf: Shelf) -> Book? {
+    nonisolated private static func make(_ url: URL) -> Book? {
         guard let kind = BookKind(rawValue: url.pathExtension.lowercased()) else { return nil }
         let base = baseName(url)
         let title = base.replacingOccurrences(of: "_", with: " ")
             .replacingOccurrences(of: #"^#?\d+\)\s*"#, with: "", options: .regularExpression)
-        var book = Book(title: title, shelf: shelf, source: base, kind: kind)
+        var book = Book(title: title, source: base, kind: kind)
         let dir = folder(book.id)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         var good = false

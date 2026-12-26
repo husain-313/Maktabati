@@ -8,7 +8,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: a, shots: "text library library-dark list notebook" }
+          - { name: a, shots: "text library library-dark list notebook shelves" }
           - { name: b, shots: "page page-dark style settings settings-dark" }
           - { name: c, shots: "novel meaning words ar-library ar-settings scan picker" }
     steps:

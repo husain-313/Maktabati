@@ -31,7 +31,7 @@ struct MaktabatiApp: App {
     /// Used only by the "Check in simulator" workflow: adds the sample books and opens the view to photograph.
     private func pose() async {
         guard var name = UserDefaults.standard.string(forKey: "shot") else { return }
-        if !library.waiting.isEmpty { await library.add(library.waiting, to: .novel) }
+        if !library.waiting.isEmpty { await library.add(library.waiting) }
         print("BOOKS", library.books.map { "\($0.title)|\($0.author)|\($0.kind)|text=\($0.hasText)|pages=\($0.pages)|\($0.place)|marks=\($0.marks.count)" }, library.message ?? "")
         settings.arabic = name.hasPrefix("ar-")
         if settings.arabic { name.removeFirst(3) }
@@ -40,6 +40,7 @@ struct MaktabatiApp: App {
         settings.look = dark ? .dark : .light
         UserDefaults.standard.set(name, forKey: "pose")
         library.read(seconds: 200)
+        if let b = library.books.last { let s = library.addShelf("Novels"); library.addShelf("History"); library.update(b.id) { $0.shelf = s } }
         try? await Task.sleep(for: .milliseconds(800))
         switch name {
         case "library": break
@@ -47,7 +48,7 @@ struct MaktabatiApp: App {
         case "settings": router.tab = .settings
         case "notebook": router.tab = .notebook
         case "words": router.tab = .words
-        case "picker": break
+        case "picker", "shelves": break
         default:
             settings.list = false
             let kind: BookKind = ["novel", "search", "meaning"].contains(name) ? .epub : .pdf
@@ -78,8 +79,7 @@ struct RootView: View {
         } message: { Text(library.message ?? "") }
         .onOpenURL { url in
             router.tab = .library
-            let shelf: Shelf = url.pathExtension.lowercased() == "pdf" ? .religious : .novel
-            Task { await library.add([url], to: shelf) }
+            Task { await library.add([url]) }
         }
         .onChange(of: phase) { _, now in if now == .active, library.busy == nil { library.findWaiting() } }
     }

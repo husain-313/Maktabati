@@ -6,15 +6,13 @@ struct LibraryView: View {
     @EnvironmentObject var settings: AppSettings
     @EnvironmentObject var router: Router
 
-    enum Filter: String, CaseIterable, Identifiable {
-        case all, reading, religious, novel, done
-        var id: String { rawValue }
+    enum Filter: Hashable {
+        case all, reading, shelf(String), done
         var name: String {
             switch self {
             case .all: L("All", "الكل")
             case .reading: L("Reading", "أقرأه الحين")
-            case .religious: Shelf.religious.name
-            case .novel: Shelf.novel.name
+            case .shelf(let s): s
             case .done: L("Finished", "خلصته")
             }
         }
@@ -22,16 +20,16 @@ struct LibraryView: View {
             switch self {
             case .all: true
             case .reading: b.reading
-            case .religious: b.shelf == .religious
-            case .novel: b.shelf == .novel
+            case .shelf(let s): b.shelf == s
             case .done: b.finished
             }
         }
     }
+    private var filters: [Filter] { [.all, .reading] + library.shelves.map(Filter.shelf) + [.done] }
     enum Pick: Identifiable {
-        case books(Shelf), text(UUID)
+        case books, text(UUID)
         var id: String {
-            switch self { case .books(let s): s.rawValue; case .text(let id): id.uuidString }
+            switch self { case .books: "books"; case .text(let id): id.uuidString }
         }
         var types: [UTType] { if case .text = self { [.plainText] } else { [.pdf, .epub, .plainText] } }
         var many: Bool { if case .text = self { false } else { true } }
@@ -40,6 +38,10 @@ struct LibraryView: View {
     @State private var filter = Filter.all
     @State private var query = ""
     @State private var pick: Pick?
+    @State private var managing = false
+    /// The book waiting for the name of a new category.
+    @State private var naming: UUID?
+    @State private var newShelf = ""
     @State private var editing: Book?
     @State private var deleting: Book?
 
@@ -76,7 +78,7 @@ struct LibraryView: View {
                         Label(L("Your library is empty", "مكتبتك فاضية"), systemImage: "books.vertical")
                     } description: {
                         Text(L("Add your first PDF, EPUB or TXT book.", "ضيف أول كتاب، PDF أو EPUB أو TXT."))
-                    } actions: { Menu(L("Add a book", "ضيف كتاب")) { addMenu }.buttonStyle(.borderedProminent) }
+                    } actions: { Button(L("Add a book", "ضيف كتاب")) { pick = .books }.buttonStyle(.borderedProminent) }
                 }
             }
             .navigationTitle(L("Library", "مكتبتي"))
@@ -93,7 +95,7 @@ struct LibraryView: View {
                         }
                     } label: { Image(systemName: "line.3.horizontal.decrease") }
                         .accessibilityLabel(L("Sort and view", "الترتيب والعرض"))
-                    Menu { addMenu } label: { Image(systemName: "plus") }.accessibilityLabel(L("Add a book", "ضيف كتاب"))
+                    Button { pick = .books } label: { Image(systemName: "plus") }.accessibilityLabel(L("Add a book", "ضيف كتاب"))
                 }
             }
         }
@@ -118,7 +120,7 @@ struct LibraryView: View {
                 guard !urls.isEmpty else { return }
                 Task {
                     switch p {
-                    case .books(let shelf): await library.add(urls, to: shelf)
+                    case .books: await library.add(urls)
                     case .text(let id):
                         if await !library.attach(urls[0], to: id) {
                             library.message = L("This file has no page numbers, so it can't be matched to the book.", "هالملف ما فيه أرقام صفحات، فما أقدر أربطه بالكتاب.")
@@ -127,6 +129,17 @@ struct LibraryView: View {
                 }
             }
             .ignoresSafeArea()
+        }
+        .sheet(isPresented: $managing) {
+            NavigationStack {
+                ShelvesView().toolbar { ToolbarItem(placement: .cancellationAction) { Button(L("Done", "تم")) { managing = false } } }
+            }
+        }
+        .onChange(of: library.shelves) { _, now in if case .shelf(let s) = filter, !now.contains(s) { filter = .all } }
+        .alert(L("New category", "تصنيف جديد"), isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } }), presenting: naming) { id in
+            TextField(L("Name", "الاسم"), text: $newShelf)
+            Button(L("Save", "حفظ")) { if let s = library.addShelf(newShelf) { library.update(id) { $0.shelf = s } } }
+            Button(L("Cancel", "إلغاء"), role: .cancel) {}
         }
         .sheet(item: $editing) { EditSheet(book: $0) }
         .alert(L("Delete this book?", "تحذف الكتاب؟"), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { b in
@@ -138,15 +151,10 @@ struct LibraryView: View {
         #if DEBUG
         .task {
             try? await Task.sleep(for: .seconds(1.5))
-            if UserDefaults.standard.string(forKey: "shot") == "picker" { pick = .books(.novel) }
+            if UserDefaults.standard.string(forKey: "shot") == "picker" { pick = .books }
+            if UserDefaults.standard.string(forKey: "shot") == "shelves" { managing = true }
         }
         #endif
-    }
-
-    @ViewBuilder private var addMenu: some View {
-        ForEach(Shelf.allCases) { s in
-            Button(L("Add to \(s.name)", "ضيف إلى \(s.name)"), systemImage: s == .novel ? "text.book.closed" : "moon.stars") { pick = .books(s) }
-        }
     }
 
     // MARK: Top of the page
@@ -154,12 +162,8 @@ struct LibraryView: View {
     private var arrivals: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(L("New files: \(library.waiting.count)", "وصلت ملفات جديدة: \(library.waiting.count)")).font(.headline)
-            HStack {
-                ForEach(Shelf.allCases) { s in
-                    Button(L("Add to \(s.name)", "ضيفها إلى \(s.name)")) { let w = library.waiting; Task { await library.add(w, to: s) } }
-                        .buttonStyle(.bordered)
-                }
-            }
+            Button(L("Add to library", "ضيفها للمكتبة")) { let w = library.waiting; Task { await library.add(w) } }
+                .buttonStyle(.borderedProminent)
             .font(.subheadline)
             .disabled(library.busy != nil)
         }
@@ -219,7 +223,7 @@ struct LibraryView: View {
     private var chips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(Filter.allCases) { f in
+                ForEach(filters, id: \.self) { f in
                     let on = filter == f
                     Button { filter = f } label: {
                         HStack(spacing: 6) {
@@ -234,6 +238,11 @@ struct LibraryView: View {
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
+                Button { managing = true } label: {
+                    Image(systemName: library.shelves.isEmpty ? "folder.badge.plus" : "slider.horizontal.3").font(.subheadline)
+                        .frame(width: 44, height: 38).background(Color(.secondarySystemGroupedBackground), in: Capsule())
+                }
+                .accessibilityLabel(L("Categories", "التصنيفات"))
             }
         }
         .scrollClipDisabled()
@@ -310,6 +319,15 @@ struct LibraryView: View {
     }
 
     @ViewBuilder private func menu(_ b: Book) -> some View {
+        Menu(L("Category", "التصنيف"), systemImage: "folder") {
+            ForEach(library.shelves, id: \.self) { s in
+                Button { library.update(b.id) { $0.shelf = b.shelf == s ? nil : s } } label: {
+                    if b.shelf == s { Label(s, systemImage: "checkmark") } else { Text(s) }
+                }
+            }
+            Divider()
+            Button(L("New category", "تصنيف جديد"), systemImage: "plus") { newShelf = ""; naming = b.id }
+        }
         Button(L("Edit", "تعديل"), systemImage: "pencil") { editing = b }
         Button(b.finished ? L("Mark as reading", "رجعه لـ أقرأه الحين") : L("Mark as finished", "خلصته"), systemImage: b.finished ? "arrow.uturn.backward" : "checkmark") {
             library.update(b.id) { $0.finished.toggle() }

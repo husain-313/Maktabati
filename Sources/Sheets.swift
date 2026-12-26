@@ -204,13 +204,25 @@ struct EditSheet: View {
     @EnvironmentObject var library: Library
     @Environment(\.dismiss) private var dismiss
     @State var book: Book
+    @State private var newShelf = ""
+
+    private func addShelf() {
+        if let name = library.addShelf(newShelf) { book.shelf = name; newShelf = "" }
+    }
 
     var body: some View {
         NavigationStack {
             Form {
                 TextField(L("Title", "اسم الكتاب"), text: $book.title, axis: .vertical)
                 TextField(L("Author", "المؤلف"), text: $book.author)
-                Picker(L("Shelf", "الرف"), selection: $book.shelf) { ForEach(Shelf.allCases) { Text($0.name).tag($0) } }
+                Picker(L("Category", "التصنيف"), selection: $book.shelf) {
+                    Text(L("None", "بدون")).tag(String?.none)
+                    ForEach(library.shelves, id: \.self) { Text($0).tag(Optional($0)) }
+                }
+                HStack {
+                    TextField(L("New category", "تصنيف جديد"), text: $newShelf).onSubmit(addShelf)
+                    Button(L("Add", "ضيف"), action: addShelf).disabled(newShelf.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
             }
             .navigationTitle(L("Edit book", "تعديل الكتاب"))
             .navigationBarTitleDisplayMode(.inline)
@@ -228,4 +240,44 @@ struct EditSheet: View {
         }
         .presentationDetents([.medium])
     }
+}
+
+/// Add, rename, reorder and delete the reader's own categories.
+struct ShelvesView: View {
+    @EnvironmentObject var library: Library
+    @State private var new = ""
+    @State private var renaming: String?
+    @State private var name = ""
+
+    var body: some View {
+        List {
+            Section {
+                HStack {
+                    TextField(L("New category", "تصنيف جديد"), text: $new).onSubmit(add)
+                    Button(L("Add", "ضيف"), action: add).disabled(new.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            } footer: { Text(L("For example: Novels, Religious, History, Work.", "مثلاً: روايات، كتب دينية، تاريخ، شغل.")) }
+            Section {
+                ForEach(library.shelves, id: \.self) { s in
+                    Button { name = s; renaming = s } label: {
+                        LabeledContent(s, value: "\(library.books.filter { $0.shelf == s }.count)")
+                    }
+                    .foregroundStyle(.primary)
+                }
+                .onDelete { at in at.map { library.shelves[$0] }.forEach(library.removeShelf) }
+                .onMove(perform: library.moveShelves)
+            } footer: {
+                if !library.shelves.isEmpty { Text(L("Tap to rename. Deleting a category keeps its books.", "اضغط على التصنيف عشان تغير اسمه. إذا حذفته تبقى كتبه.")) }
+            }
+        }
+        .navigationTitle(L("Categories", "التصنيفات")).navigationBarTitleDisplayMode(.inline)
+        .toolbar { if !library.shelves.isEmpty { EditButton() } }
+        .alert(L("Rename category", "غيّر اسم التصنيف"), isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { old in
+            TextField(L("Name", "الاسم"), text: $name)
+            Button(L("Save", "حفظ")) { library.renameShelf(old, to: name) }
+            Button(L("Cancel", "إلغاء"), role: .cancel) {}
+        }
+    }
+
+    private func add() { if library.addShelf(new) != nil { new = "" } }
 }

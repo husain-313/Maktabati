@@ -121,5 +121,18 @@ final class TouchTests: XCTestCase {
         sleep(2)
         XCTAssertEqual(page(app), first)
     }
+    /// The real thing: downloads the newest release from GitHub.
+    func testUpdate() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-shot", "settings"]
+        app.launch()
+        let button = app.buttons["Update"].firstMatch
+        for _ in 0..<6 where !(button.waitForExistence(timeout: 5) && button.isHittable) { app.swipeUp() }
+        button.tap()
+        let saved = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'is saved in Files'")).firstMatch
+        XCTAssertTrue(saved.waitForExistence(timeout: 90), "nothing was downloaded")
+        sleep(3)
+        picture(app, "update")
+    }
     func testText() { highlight("touchtext", at: CGVector(dx: 0.7, dy: 0.32), drag: nil) }
 }

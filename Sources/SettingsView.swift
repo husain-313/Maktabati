@@ -67,7 +67,8 @@ struct SettingsView: View {
                     }
                     if case .failed(let why) = updater.state {
                         Text(why).font(.subheadline).foregroundStyle(.red)
-                        Button(L("Change the key", "غيّر المفتاح")) { updater.askKey = true }
+                    } else if let v = updater.saved {
+                        Text(L("Version \(v) is saved in Files, On My iPhone, Maktabati", "نسخة \(v) محفوظة في الملفات، على الـiPhone، مجلد Maktabati")).font(.subheadline).foregroundStyle(.secondary)
                     }
                     NavigationLink(L("What's new", "شنو الجديد")) { NewsView() }
                 } header: {
@@ -94,7 +95,6 @@ struct SettingsView: View {
             }
             .navigationTitle(L("Settings", "الإعدادات"))
         }
-        .sheet(isPresented: $updater.askKey) { UpdateKeySheet().inAppLanguage() }
         .sheet(item: $updater.file) { FileShareSheet(url: $0.url).ignoresSafeArea().presentationDetents([.medium, .large]) }
         .sheet(item: $backup) {
             FileShareSheet(url: $0.url).ignoresSafeArea().presentationDetents([.medium, .large])
@@ -120,7 +120,8 @@ struct SettingsView: View {
 
 struct NewsView: View {
     private var news: [(String, [String])] {
-        [("2.8", [L("Contents list for PDFs that have one", "فهرس لكتب الـPDF اللي فيها فهرس"),
+        [("2.9", [L("Update downloads the newest version straight away, with no key", "زر التحديث يحمل آخر نسخة على طول بدون مفتاح")]),
+         ("2.8", [L("Contents list for PDFs that have one", "فهرس لكتب الـPDF اللي فيها فهرس"),
                   L("Trim margins, for bigger words on the page", "قص الهوامش عشان يكبر الكلام"),
                   L("Back to my place remembers where you were reading", "«ارجع مكاني» يتذكر وين كنت تقرأ")]),
          ("2.7", [L("Turn pages sideways, or scroll: your choice", "قلب الصفحات يمين ويسار، أو نزول، على راحتك"),

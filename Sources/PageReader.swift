@@ -39,6 +39,7 @@ struct PageReader: UIViewRepresentable {
         v.flips = style.flips
         v.ready = { [weak c] in c?.go() }
         c.attach()
+        c.trim()
         return v
     }
 
@@ -49,7 +50,7 @@ struct PageReader: UIViewRepresentable {
         // Touching PDFView's settings makes it lay itself out again and lose its place, so only when they change.
         if old.style != style || !c.drawn { v.tint(style) }
         if old.highlights != highlights || old.style.isDark != style.isDark || !c.drawn { c.drawHighlights() }
-        if v.flips != style.flips { v.flips = style.flips; v.fit(); c.go() } else if c.jumpID != jump.id { c.go() }
+        if v.flips != style.flips || old.style.trims != style.trims { v.flips = style.flips; v.fit(); c.go(); c.trim() } else if c.jumpID != jump.id { c.go() }
     }
 
     static func dismantleUIView(_ v: PageHolder, coordinator: Coordinator) { coordinator.clear() }
@@ -112,6 +113,7 @@ struct PageReader: UIViewRepresentable {
             // PDFView only moves reliably once it has laid itself out.
             DispatchQueue.main.async { [weak self] in
                 if let page = doc.page(at: min(max(n - 1, 0), doc.pageCount - 1)) { v.pdf.go(to: page) }
+                if v.flips { v.fit() }
                 self?.current = n
                 self?.prepare(n)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self?.settled = true }
@@ -134,6 +136,27 @@ struct PageReader: UIViewRepresentable {
             }
         }
 
+        /// Shows only the printed part of each page. The page's own measures stay as they were, so words and highlights keep their places.
+        func trim() {
+            guard parent.style.trims else {
+                if let v = holder, v.pdf.displayBox != .cropBox { v.pdf.displayBox = .cropBox; v.fit(); go() }
+                return
+            }
+            let id = parent.id, url = parent.url
+            Task { @MainActor [weak self] in
+                let ink = await PageMargins.load(id, url)
+                guard let self, let v = self.holder, let doc = v.pdf.document, self.parent.style.trims, ink.count == doc.pageCount else { return }
+                self.settled = false
+                self.clear()
+                for (n, r) in PageMargins.frames(ink, flips: v.flips).enumerated() {
+                    if let page = doc.page(at: n) { page.setBounds(page.area(of: r), for: .artBox) }
+                }
+                v.pdf.displayBox = .artBox
+                v.fit()
+                self.go()
+            }
+        }
+
         // MARK: Turning pages
 
         private var arabic: Bool { parent.arabic || (words?.ready(current) ?? []).prefix(12).contains { $0.t.isArabic } }
@@ -149,6 +172,8 @@ struct PageReader: UIViewRepresentable {
             clear()
             pdf.layer.add(PageSlide.make(forward: forward, arabic: arabic), forKey: "page")
             if forward { pdf.goToNextPage(nil) } else { pdf.goToPreviousPage(nil) }
+            // Pages of one book are not always the same size.
+            holder?.fit()
             parent.actions.turned()
         }
 

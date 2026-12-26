@@ -17,6 +17,9 @@ struct ReaderStyle: Codable, Equatable {
     /// Pages that turn sideways, or one long page that scrolls.
     var flip: Bool?
     var flips: Bool { flip ?? true }
+    /// Leaves out the empty paper around the print.
+    var trim: Bool?
+    var trims: Bool { trim ?? false }
 
     struct Theme: Identifiable { let name, back, ink: String; var id: String { back } }
     static var themes: [Theme] { [
@@ -115,6 +118,11 @@ struct StyleSheet: View {
                 }
                 .pickerStyle(.segmented).labelStyle(.titleOnly)
                 Toggle(L("Tap the sides to turn", "المس الأطراف عشان تقلب"), isOn: Binding(get: { store.style.turns }, set: { store.style.tapTurns = $0 }))
+            }
+            if !textMode || preview {
+                Section {
+                    Toggle(L("Trim margins", "قص الهوامش"), isOn: Binding(get: { store.style.trims }, set: { store.style.trim = $0 }))
+                } footer: { Text(L("Leaves out the empty paper around PDF pages, so the words are bigger. The file itself doesn't change.", "يشيل البياض حول صفحات الـPDF عشان يكبر الكلام. الملف نفسه ما يتغير.")) }
             }
             Section(L("Brightness", "الإضاءة")) {
                 HStack {

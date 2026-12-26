@@ -26,6 +26,9 @@ struct ReaderView: View {
     @State private var place = Place()
     @State private var jump = Jump(place: Place())
     @State private var back: Place?
+    /// Where the last jump ended up.
+    @State private var landed = Place()
+    @State private var outline: [Chapter] = []
     @State private var bars = true
     @State private var panel: Panel?
     @State private var toast: String?
@@ -143,7 +146,7 @@ struct ReaderView: View {
                         .presentationDetents([.medium, .large])
                         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
                 case .marks:
-                    MarksSheet(id: id, headings: blocks.enumerated().filter { $0.element.h }.map { ($0.offset, $0.element.t) }) { go($0, flash: true) }
+                    MarksSheet(id: id, chapters: chapters, place: place, tab: shot == "contents" ? 2 : 0) { go($0, flash: true) }
                 case .search:
                     SearchSheet(blocks: blocks, start: shot == "search" ? "القراءة" : "") { go($0, flash: true) }
                 }
@@ -166,7 +169,7 @@ struct ReaderView: View {
             icon("chevron.backward", L("Back to library", "رجوع للمكتبة")) { dismiss() }
             Text(book?.title ?? "").font(.subheadline.weight(.semibold)).lineLimit(1).frame(maxWidth: .infinity)
             if book?.hasText == true { icon("magnifyingglass", L("Search this book", "بحث في الكتاب")) { panel = .search } }
-            icon("list.bullet", L("Bookmarks and highlights", "الإشارات والتظليل")) { panel = .marks }
+            icon("list.bullet", L("Contents, bookmarks and highlights", "الفهرس والإشارات والتظليل")) { panel = .marks }
         }
         .padding(.horizontal, 8)
         .background(.bar)
@@ -244,6 +247,11 @@ struct ReaderView: View {
 
     // MARK: Moving
 
+    /// The PDF's own contents list, or the headings found in the text.
+    private var chapters: [Chapter] {
+        outline.isEmpty ? headings.map { Chapter(id: $0, title: blocks[$0].t, place: Place(block: $0, frac: 0, page: blocks[$0].p)) } : outline
+    }
+
     private func loadText() async {
         let id = self.id
         blocks = await Task.detached(priority: .userInitiated) {
@@ -279,7 +287,9 @@ struct ReaderView: View {
         if start != nil, book.opened != nil { back = book.place }
         slider = fraction(place)
         jump = Jump(place: place, flash: start != nil)
+        landed = place
         loaded = true
+        if book.kind == .pdf { let url = Library.file(book); Task { outline = await Chapter.outline(url) } }
         tick = Date()
         library.update(id) { $0.opened = Date() }
         #if DEBUG
@@ -323,14 +333,18 @@ struct ReaderView: View {
         library.read(seconds: Int(min(Date().timeIntervalSince(tick), 300)))
         tick = Date()
         place = p
+        // Somebody who reads on from there has a new place: the way back is no longer needed.
+        if back != nil, p.page > 0 ? abs(p.page - landed.page) > 10 : abs(p.block - landed.block) > 60 { back = nil }
         if !sliding { slider = fraction(p) }
         let f = fraction(p), m = mode
         library.update(id) { $0.place = p; $0.progress = f; $0.mode = m }
     }
 
     private func go(_ p: Place, flash: Bool = false, keep: Bool = true) {
-        if keep { back = place }
+        // Several jumps in a row all lead back to where the reading was.
+        if keep, back == nil { back = place }
         let p = resolved(p)
+        landed = p
         moved(p)
         jump = Jump(place: p, flash: flash)
         if flash { bars = false }
@@ -389,11 +403,14 @@ struct ReaderView: View {
             print("SECONDS", Int(Date().timeIntervalSince(began)))
             if !blocks.isEmpty { swap() }
             print("SCANNED", blocks.prefix(3).map(\.t), library.message ?? "")
-        case "page", "touchpage", "scrollpage", "flippage": if mode == .text { swap() }
+        case "page", "touchpage", "scrollpage", "flippage", "trimpage", "fliptrim": if mode == .text { swap() }
         case "scrolltext", "fliptext": if mode == .page { swap() }
         case "style": panel = .style
         case "search": panel = .search
         case "marks": panel = .marks
+        case "contents":
+            for _ in 0..<20 where outline.isEmpty { try? await Task.sleep(for: .seconds(0.5)) }
+            panel = .marks
         case "meaning":
             if let i = blocks.firstIndex(where: { !$0.h }), let p = Picked(NSRange(location: 0, length: 7), in: blocks[i].t) {
                 library.keep(p, from: book?.title ?? "")

@@ -4,10 +4,11 @@ struct MarksSheet: View {
     @EnvironmentObject var library: Library
     @Environment(\.dismiss) private var dismiss
     let id: UUID
-    let headings: [(Int, String)]
+    let chapters: [Chapter]
+    let place: Place
     let open: (Place) -> Void
 
-    @State private var tab = 0
+    @State var tab = 0
     /// The mark or highlight whose note is being written.
     @State private var editing: UUID?
     @State private var note = ""
@@ -16,6 +17,7 @@ struct MarksSheet: View {
         let book = library.book(id)
         let marks = book?.marks ?? []
         let highlights = (book?.highlights ?? []).sorted { ($0.page, $0.block, $0.start) < ($1.page, $1.block, $1.start) }
+        let here = chapters.last { $0.place.block >= 0 && place.block >= 0 ? $0.place.block <= place.block : $0.place.page <= max(place.page, 1) }?.id
         NavigationStack {
             List {
                 if tab == 0 {
@@ -23,15 +25,15 @@ struct MarksSheet: View {
                 } else if tab == 1 {
                     ForEach(highlights) { highlightRow($0) }
                 } else {
-                    ForEach(headings, id: \.0) { n, name in
-                        Button(name) { pick(Place(block: n, frac: 0, page: 0)) }
-                    }
+                    ForEach(chapters) { chapterRow($0, current: $0.id == here) }
                 }
             }
             .foregroundStyle(.primary)
             .overlay {
                 if tab == 0, marks.isEmpty {
                     ContentUnavailableView(L("No bookmarks yet", "ما حطيت إشارة للحين"), systemImage: "bookmark", description: Text(L("Tap Bookmark while reading, and come back to it from here.", "اضغط «وقفت هنا» وأنت تقرأ، وترجع لمكانك من هني.")))
+                } else if tab == 2, chapters.isEmpty {
+                    ContentUnavailableView(L("No contents list", "ما فيه فهرس"), systemImage: "list.bullet.indent", description: Text(L("This file came without one. Bookmark the start of a chapter to come back to it.", "هالملف جاي بدون فهرس. حط إشارة على بداية الفصل عشان ترجع له.")))
                 } else if tab == 1, highlights.isEmpty {
                     ContentUnavailableView(L("No highlights yet", "ما ظللت شي للحين"), systemImage: "highlighter", description: Text(L("Press and hold on the text, select a sentence, then choose Highlight.", "اضغط ضغطة طويلة على النص، حدد الجملة، واختر «تظليل».")))
                 }
@@ -40,7 +42,7 @@ struct MarksSheet: View {
                 Picker(L("List", "القائمة"), selection: $tab) {
                     Text(L("Bookmarks", "إشاراتي")).tag(0)
                     Text(L("Highlights", "التظليل")).tag(1)
-                    if !headings.isEmpty { Text(L("Contents", "الفهرس")).tag(2) }
+                    Text(L("Contents", "الفهرس")).tag(2)
                 }
                 .pickerStyle(.segmented).padding(.horizontal).padding(.bottom, 8)
                 .background(.bar)
@@ -65,6 +67,17 @@ struct MarksSheet: View {
                 }
                 Button(L("Cancel", "إلغاء"), role: .cancel) {}
             }
+        }
+    }
+
+    private func chapterRow(_ c: Chapter, current: Bool) -> some View {
+        Button { pick(c.place) } label: {
+            HStack {
+                Text(c.title).fontWeight(current ? .semibold : .regular).foregroundStyle(current ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                Spacer()
+                if c.place.page > 0 { Text("\(c.place.page)").font(.footnote).monospacedDigit().foregroundStyle(.secondary) }
+            }
+            .padding(.leading, CGFloat(c.level) * 16)
         }
     }
 

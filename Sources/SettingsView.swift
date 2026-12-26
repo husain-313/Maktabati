@@ -120,7 +120,10 @@ struct SettingsView: View {
 
 struct NewsView: View {
     private var news: [(String, [String])] {
-        [("2.7", [L("Turn pages sideways, or scroll: your choice", "قلب الصفحات يمين ويسار، أو نزول، على راحتك"),
+        [("2.8", [L("Contents list for PDFs that have one", "فهرس لكتب الـPDF اللي فيها فهرس"),
+                  L("Trim margins, for bigger words on the page", "قص الهوامش عشان يكبر الكلام"),
+                  L("Back to my place remembers where you were reading", "«ارجع مكاني» يتذكر وين كنت تقرأ")]),
+         ("2.7", [L("Turn pages sideways, or scroll: your choice", "قلب الصفحات يمين ويسار، أو نزول، على راحتك"),
                   L("Backup and restore", "نسخة احتياطية وإرجاعها"),
                   L("Tap a highlight to write a note on it", "المس التظليل واكتب عليه ملاحظة")]),
          ("2.6", [L("Fixed pages jumping back while scrolling", "تصليح رجوع الصفحة لما تنزل")]),

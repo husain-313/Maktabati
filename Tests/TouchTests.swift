@@ -92,5 +92,34 @@ final class TouchTests: XCTestCase {
 
     func testPage() { highlight("touchpage", at: CGVector(dx: 0.7, dy: 0.2), drag: CGVector(dx: 0.4, dy: 0.225)) }
     func testFlipHighlight() { highlight("flippage", at: CGVector(dx: 0.6, dy: 0.45), drag: CGVector(dx: 0.4, dy: 0.5)) }
+    func testTrim() { highlight("trimpage", at: CGVector(dx: 0.7, dy: 0.2), drag: CGVector(dx: 0.4, dy: 0.23)) }
+    func testFlipTrim() { highlight("fliptrim", at: CGVector(dx: 0.6, dy: 0.45), drag: CGVector(dx: 0.4, dy: 0.5)) }
+
+    /// Two jumps through the contents, then back to where the reading was.
+    func testContents() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-shot", "flippage"]
+        app.launch()
+        XCTAssertTrue(item(app, "Bookmark").waitForExistence(timeout: 60))
+        sleep(5)
+        let first = page(app)
+        for n in [5, 9] {
+            // A jump hides the bars.
+            if !item(app, "Bookmark").exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap(); sleep(1) }
+            item(app, "Contents, bookmarks and highlights").tap()
+            app.buttons["Contents"].firstMatch.tap()
+            sleep(1)
+            picture(app, "contents-\(n)")
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "الفصل رقم \(n)")).firstMatch.tap()
+            sleep(2)
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            sleep(1)
+            XCTAssertEqual(page(app), n)
+        }
+        picture(app, "contents-jumped")
+        item(app, "Back to my place").tap()
+        sleep(2)
+        XCTAssertEqual(page(app), first)
+    }
     func testText() { highlight("touchtext", at: CGVector(dx: 0.7, dy: 0.32), drag: nil) }
 }

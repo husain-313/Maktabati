@@ -37,6 +37,7 @@ struct ReaderView: View {
     @State private var lookup: Lookup?
     @State private var tick = Date()
     @State private var question: Lookup?
+    @State private var offerScan = false
     @State private var translating = false
     @State private var toTranslate = ""
     /// Words before each paragraph, for the time left.
@@ -75,7 +76,7 @@ struct ReaderView: View {
                         .ignoresSafeArea(edges: .bottom)
                 } else {
                     PageReader(url: Library.file(book), style: style, jump: jump,
-                               onPage: { moved(Place(block: -1, frac: 0, page: $0)) }, onTap: toggleBars)
+                               onPage: { moved(Place(block: -1, frac: 0, page: $0)) }, onTap: toggleBars, onHold: held)
                         .ignoresSafeArea(edges: .bottom)
                 }
             } else {
@@ -106,6 +107,20 @@ struct ReaderView: View {
         .statusBarHidden(!bars)
         .persistentSystemOverlays(bars ? .automatic : .hidden)
         .task { await open() }
+        .onChange(of: book?.hasText) { _, now in
+            guard now == true, loaded, blocks.isEmpty else { return }
+            Task {
+                await loadText()
+                say(L("Text is ready. Press and hold to select.", "النص جاهز. اضغط ضغطة طويلة عشان تحدد."))
+            }
+        }
+        .confirmationDialog(L("These pages are pictures", "هالصفحات صور"), isPresented: $offerScan, titleVisibility: .visible) {
+            Button(L("Read the text", "اقرأ النص")) { Task { await library.scanText(id) } }
+            Button(L("Cancel", "إلغاء"), role: .cancel) {}
+        } message: {
+            Text(L("The app can read the words off them, so you can select, highlight, search and look words up. It works offline. Keep the app open; you can go on reading.",
+                   "التطبيق يقدر يقرأ الكلام منها، وبعدها تحدد وتظلل وتبحث وتشوف المعاني. يشتغل بدون نت. خل التطبيق مفتوح، وتقدر تكمل قراءة."))
+        }
         .onAppear { screen = UIScreen.main.brightness; light(); UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { unlight(); UIApplication.shared.isIdleTimerDisabled = false }
         .onChange(of: style.brightness) { light() }
@@ -155,7 +170,10 @@ struct ReaderView: View {
             .accessibilityLabel(L("Your place in the book", "مكانك في الكتاب"))
             HStack(spacing: 4) {
                 icon("textformat.size", L("Reading page", "شكل القراءة")) { panel = .style }
-                if book?.kind == .pdf, book?.hasText == true {
+                if book?.kind == .pdf, book?.hasText == false {
+                    icon("text.viewfinder", L("Read the text", "اقرأ النص")) { held() }
+                }
+                if book?.kind == .pdf, book?.hasText == true, !blocks.isEmpty {
                     icon(mode == .text ? "doc.richtext" : "text.alignright", mode == .text ? L("Original page", "الصفحة الأصلية") : L("Text", "النص")) { swap() }
                 }
                 Spacer()
@@ -165,7 +183,9 @@ struct ReaderView: View {
                 } label: {
                     VStack(spacing: 2) {
                         Text(whereAmI).font(.footnote).monospacedDigit()
-                        if let timeLeft, !sliding { Text(timeLeft).font(.caption2).foregroundStyle(.secondary) }
+                        if let scan = library.scan, scan.id == id {
+                            Text(L("Reading text: \(scan.done) of \(scan.total)", "أقرأ النص: \(scan.done) من \(scan.total)")).font(.caption2).foregroundStyle(.tint)
+                        } else if let timeLeft, !sliding { Text(timeLeft).font(.caption2).foregroundStyle(.secondary) }
                     }
                     .frame(minHeight: 44)
                 }
@@ -213,20 +233,35 @@ struct ReaderView: View {
 
     // MARK: Moving
 
-    private func open() async {
-        guard !loaded, let book else { return }
+    private func loadText() async {
         let id = self.id
-        if book.hasText {
-            blocks = await Task.detached(priority: .userInitiated) {
-                (try? Data(contentsOf: Library.textFile(id))).flatMap { try? JSONDecoder().decode([Block].self, from: $0) } ?? []
-            }.value
-        }
+        blocks = await Task.detached(priority: .userInitiated) {
+            (try? Data(contentsOf: Library.textFile(id))).flatMap { try? JSONDecoder().decode([Block].self, from: $0) } ?? []
+        }.value
         let all = blocks
         counts = await Task.detached(priority: .userInitiated) {
             var sum = 0
             return [0] + all.map { sum += $0.t.split(whereSeparator: \.isWhitespace).count; return sum }
         }.value
         headings = all.indices.filter { all[$0].h }
+    }
+
+    /// Press and hold on a page picture.
+    private func held() {
+        if !blocks.isEmpty {
+            swap()
+            say(L("Now press and hold a word", "الحين اضغط ضغطة طويلة على الكلمة"))
+        } else if let scan = library.scan {
+            say(scan.id == id ? L("Reading the text: \(scan.done) of \(scan.total)", "أقرأ النص: \(scan.done) من \(scan.total)")
+                              : L("Another book is being read. Wait for it to finish.", "أقرأ نص كتاب ثاني، انتظره يخلص."))
+        } else {
+            offerScan = true
+        }
+    }
+
+    private func open() async {
+        guard !loaded, let book else { return }
+        if book.hasText { await loadText() }
         mode = blocks.isEmpty ? .page : book.mode
         if mode == .page, book.kind != .pdf { dismiss(); library.message = L("This book's file is missing. Delete it and add it again.", "ملف هالكتاب ناقص. احذفه وضيفه مرة ثانية."); return }
         place = resolved(start ?? book.place)
@@ -335,6 +370,12 @@ struct ReaderView: View {
             library.update(id) { $0.highlights = [Highlight(block: n, start: 0, length: 30, text: String(blocks[n].t.prefix(30)), color: 0, page: 3)] }
             addMark(place)
         case "resume": bars = false
+        case "scan":
+            print("LANGUAGES", PageScanner.languages())
+            await library.scanText(id)
+            try? await Task.sleep(for: .seconds(1))
+            swap()
+            print("SCANNED", blocks.prefix(3).map(\.t), library.message ?? "")
         case "page": if mode == .text { swap() }
         case "style": panel = .style
         case "search": panel = .search

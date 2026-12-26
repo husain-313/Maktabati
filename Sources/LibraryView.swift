@@ -98,6 +98,14 @@ struct LibraryView: View {
             }
         }
         .overlay(alignment: .bottom) {
+            if let scan = library.scan, library.busy == nil {
+                HStack(spacing: 10) {
+                    ProgressView(value: Double(scan.done), total: Double(max(scan.total, 1))).frame(width: 90)
+                    Text(L("Reading text: \(scan.done) of \(scan.total)", "أقرأ النص: \(scan.done) من \(scan.total)")).font(.subheadline).monospacedDigit()
+                }
+                .padding(.horizontal, 18).padding(.vertical, 12)
+                .background(.regularMaterial, in: Capsule()).padding(.bottom, 20)
+            }
             if let busy = library.busy {
                 HStack(spacing: 10) { ProgressView(); Text(busy).monospacedDigit() }
                     .padding(.horizontal, 18).padding(.vertical, 12)
@@ -307,6 +315,8 @@ struct LibraryView: View {
             library.update(b.id) { $0.finished.toggle() }
         }
         if b.kind == .pdf, !b.hasText {
+            Button(L("Read its text", "اقرأ النص من الصور"), systemImage: "text.viewfinder") { Task { await library.scanText(b.id) } }
+                .disabled(library.scan != nil)
             Button(L("Add its text file", "ضيف ملف النص"), systemImage: "text.badge.plus") { pick = .text(b.id) }
         }
         Button(L("Delete", "حذف"), systemImage: "trash", role: .destructive) { deleting = b }

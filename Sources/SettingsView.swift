@@ -84,7 +84,8 @@ struct SettingsView: View {
 
 struct NewsView: View {
     private var news: [(String, [String])] {
-        [("2.0", [L("New look, with tabs and a settings screen", "شكل جديد بتبويبات وشاشة إعدادات"),
+        [("2.1", [L("Read the text off scanned pages, to select and highlight it", "قراءة النص من الصفحات المصورة، عشان تحدد وتظلل")]),
+         ("2.0", [L("New look, with tabs and a settings screen", "شكل جديد بتبويبات وشاشة إعدادات"),
                   L("English and Arabic", "إنجليزي وعربي"),
                   L("Dark mode and app colours", "الوضع الداكن وألوان التطبيق"),
                   L("Notebook: highlights from every book", "دفتري: تظليلك من كل الكتب"),

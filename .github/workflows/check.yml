@@ -10,7 +10,7 @@ jobs:
         include:
           - { name: a, shots: "text library library-dark list notebook" }
           - { name: b, shots: "page page-dark style settings settings-dark" }
-          - { name: c, shots: "novel meaning words ar-library ar-settings picker" }
+          - { name: c, shots: "novel meaning words ar-library ar-settings scan picker" }
     steps:
       - uses: actions/checkout@v4
       - name: Build
@@ -28,7 +28,7 @@ jobs:
           xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/Maktabati.app
           mkdir shots
           DATA=$(xcrun simctl get_app_container "$ID" $B data)
-          mkdir -p "$DATA/Documents"; cp Samples/* "$DATA/Documents/"
+          mkdir -p "$DATA/Documents"; cp Samples/* "$DATA/Documents/"; cp Samples/*.pdf "$DATA/Documents/Scan.pdf"
           for S in ${{ matrix.shots }}; do
             xcrun simctl launch --terminate-running-process --stdout="$PWD/shots/$S.log" "$ID" $B -shot $S
             # Wait for the app to say it is ready, then let the screen settle.

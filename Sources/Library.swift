@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 final class Library: ObservableObject {
     @Published private(set) var books: [Book] = []
     @Published private(set) var words: [Word] = []
+    @Published var scan: Scan?
     @Published var busy: String?
     @Published var message: String?
     /// Files copied into the app's folder from a computer, waiting to be added.
@@ -148,7 +149,7 @@ final class Library: ObservableObject {
         return done
     }
 
-    nonisolated private static func write(_ blocks: [Block], _ id: UUID) -> Bool {
+    nonisolated static func write(_ blocks: [Block], _ id: UUID) -> Bool {
         guard let data = try? JSONEncoder().encode(blocks) else { return false }
         return (try? data.write(to: textFile(id), options: .atomic)) != nil
     }

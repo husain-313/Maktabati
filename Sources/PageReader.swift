@@ -8,6 +8,8 @@ struct PageReader: UIViewRepresentable {
     let jump: Jump
     var onPage: (Int) -> Void
     var onTap: () -> Void
+    /// Pressing and holding: the reader wants to select words, which a picture of a page has none of.
+    var onHold: (() -> Void)?
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -21,6 +23,12 @@ struct PageReader: UIViewRepresentable {
         tap.cancelsTouchesInView = false
         tap.delegate = c
         v.pdf.addGestureRecognizer(tap)
+        if onHold != nil {
+            let hold = UILongPressGestureRecognizer(target: c, action: #selector(Coordinator.held(_:)))
+            hold.minimumPressDuration = 0.4
+            hold.delegate = c
+            v.pdf.addGestureRecognizer(hold)
+        }
         NotificationCenter.default.addObserver(c, selector: #selector(Coordinator.changed), name: .PDFViewPageChanged, object: v.pdf)
         return v
     }
@@ -61,6 +69,14 @@ struct PageReader: UIViewRepresentable {
             parent.onPage(current)
         }
         @objc func tapped() { parent.onTap() }
+        @objc func held(_ g: UILongPressGestureRecognizer) {
+            guard g.state == .began, let pdf = holder?.pdf else { return }
+            // Puts the system's magnifier away.
+            pdf.isUserInteractionEnabled = false
+            DispatchQueue.main.async { pdf.isUserInteractionEnabled = true }
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            parent.onHold?()
+        }
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool { true }
     }
 }

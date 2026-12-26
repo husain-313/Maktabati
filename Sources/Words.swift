@@ -48,6 +48,15 @@ struct DictionarySheet: UIViewControllerRepresentable {
     func updateUIViewController(_ v: UIReferenceLibraryViewController, context: Context) {}
 }
 
+/// The share menu. Picking Claude there uses the reader's own Claude app and plan, with no key in this app.
+struct ShareSheet: UIViewControllerRepresentable {
+    let text: String
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: [text], applicationActivities: nil)
+    }
+    func updateUIViewController(_ v: UIActivityViewController, context: Context) {}
+}
+
 struct WordsSheet: View {
     @EnvironmentObject var library: Library
     @Environment(\.dismiss) private var dismiss

@@ -28,6 +28,7 @@ struct ReaderView: View {
     @State private var screen: CGFloat?
     @State private var lookup: Lookup?
     @State private var tick = Date()
+    @State private var question: Lookup?
     @State private var translating = false
     @State private var toTranslate = ""
     /// Words before each paragraph, for the time left.
@@ -54,7 +55,9 @@ struct ReaderView: View {
                                    if p.isWord { library.keep(p, from: book.title) }
                                    toTranslate = p.text
                                    translating = true
-                               })
+                               },
+                               onAsk: { p in question = Lookup(text: ask(p, book)) })
+                        .sheet(item: $question) { ShareSheet(text: $0.text).ignoresSafeArea().presentationDetents([.medium, .large]) }
                         .sheet(item: $lookup) { DictionarySheet(text: $0.text).ignoresSafeArea().presentationDetents([.medium, .large]) }
                         .translationPresentation(isPresented: $translating, text: toTranslate)
                         .ignoresSafeArea(edges: .bottom)
@@ -176,6 +179,12 @@ struct ReaderView: View {
         guard let n = book?.pages, n > 0 else { return percent }
         let page = sliding ? target(slider).page : place.page
         return "صفحة \(max(page, 1)) من \(n) · \(percent)"
+    }
+
+    private func ask(_ p: Picked, _ book: Book) -> String {
+        let from = "أقرأ كتاب «\(book.title)»" + (book.author.isEmpty ? "" : " (\(book.author))") + "."
+        if p.isWord { return "\(from)\nاشرح لي بالعربي معنى «\(p.text)» في هذه الجملة:\n«\(p.sentence)»" }
+        return "\(from)\nاشرح لي هذا المقطع بالعربي وبشكل مبسط:\n«\(p.text)»"
     }
 
     /// At an ordinary 180 words a minute, to the end of the chapter, or of the book when it has none.

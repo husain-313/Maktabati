@@ -20,6 +20,7 @@ struct TextReader: UIViewRepresentable {
     var onMark: (Place) -> Void
     var onMeaning: (Picked) -> Void
     var onTranslate: (Picked) -> Void
+    var onAsk: (Picked) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -173,6 +174,7 @@ struct TextReader: UIViewRepresentable {
             if let picked = Picked(range, in: block.t) {
                 if picked.isWord { out.append(UIAction(title: "المعنى") { [weak self] _ in self?.parent.onMeaning(picked) }) }
                 out.append(UIAction(title: "ترجمة") { [weak self] _ in self?.parent.onTranslate(picked) })
+                out.append(UIAction(title: "اسأل كلود") { [weak self] _ in self?.parent.onAsk(picked) })
             }
             out.append(UIMenu(title: "تظليل", children: colors))
             let touched = (marks[i] ?? []).filter { NSIntersectionRange($0.range, range).length > 0 }.map(\.id)

@@ -57,9 +57,8 @@ struct ShareSheet: UIViewControllerRepresentable {
     func updateUIViewController(_ v: UIActivityViewController, context: Context) {}
 }
 
-struct WordsSheet: View {
+struct WordsView: View {
     @EnvironmentObject var library: Library
-    @Environment(\.dismiss) private var dismiss
     @State private var lookup: Lookup?
     @State private var reviewing = false
 
@@ -80,14 +79,12 @@ struct WordsSheet: View {
             }
             .overlay {
                 if library.words.isEmpty {
-                    ContentUnavailableView("ما عندك كلمات للحين", systemImage: "character.book.closed",
-                                           description: Text("حدد كلمة وأنت تقرأ واضغط «المعنى» أو «ترجمة»، وتنحفظ هني مع جملتها."))
+                    ContentUnavailableView(L("No words yet", "ما عندك كلمات للحين"), systemImage: "character.book.closed",
+                                           description: Text(L("Select a word while reading and tap Meaning or Translate. It's kept here with its sentence.", "حدد كلمة وأنت تقرأ واضغط «المعنى» أو «ترجمة»، وتنحفظ هني مع جملتها.")))
                 }
             }
-            .navigationTitle("كلماتي")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(L("Words", "كلماتي"))
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("تم") { dismiss() } }
                 if !library.words.isEmpty {
                     ToolbarItem(placement: .primaryAction) {
                         ShareLink(item: library.words.map { "\($0.text): \($0.sentence)" }.joined(separator: "\n\n"))
@@ -96,7 +93,7 @@ struct WordsSheet: View {
             }
             .safeAreaInset(edge: .bottom) {
                 if library.words.contains(where: { $0.known != true }) {
-                    Button("راجع كلماتي", systemImage: "rectangle.on.rectangle") { reviewing = true }
+                    Button(L("Review my words", "راجع كلماتي"), systemImage: "rectangle.on.rectangle") { reviewing = true }
                         .buttonStyle(.borderedProminent).controlSize(.large).padding(.bottom, 8)
                 }
             }
@@ -121,12 +118,12 @@ struct ReviewSheet: View {
                 if at < cards.count {
                     card(cards[at])
                 } else {
-                    ContentUnavailableView("خلصت المراجعة", systemImage: "checkmark.circle", description: Text("الكلمات اللي ما عرفتها ترجع لك المرة الجاية."))
+                    ContentUnavailableView(L("Review finished", "خلصت المراجعة"), systemImage: "checkmark.circle", description: Text(L("Words you didn't know come back next time.", "الكلمات اللي ما عرفتها ترجع لك المرة الجاية.")))
                 }
             }
-            .navigationTitle(at < cards.count ? "\(at + 1) من \(cards.count)" : "المراجعة")
+            .navigationTitle(at < cards.count ? L("\(at + 1) of \(cards.count)", "\(at + 1) من \(cards.count)") : L("Review", "المراجعة"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("تم") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L("Done", "تم")) { dismiss() } } }
             .sheet(item: $lookup) { DictionarySheet(text: $0.text).ignoresSafeArea() }
         }
         .onAppear { if cards.isEmpty { cards = library.words.filter { $0.known != true }.shuffled() } }
@@ -139,13 +136,13 @@ struct ReviewSheet: View {
             if hint {
                 Text(w.sentence).font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center)
             } else {
-                Button("شوف الجملة") { hint = true }
+                Button(L("Show the sentence", "شوف الجملة")) { hint = true }
             }
-            Button("المعنى", systemImage: "character.book.closed") { lookup = Lookup(text: w.text) }
+            Button(L("Meaning", "المعنى"), systemImage: "character.book.closed") { lookup = Lookup(text: w.text) }
             Spacer()
             HStack(spacing: 12) {
-                Button { next(w, known: false) } label: { Text("ما عرفتها").frame(maxWidth: .infinity) }.buttonStyle(.bordered)
-                Button { next(w, known: true) } label: { Text("عرفتها").frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent)
+                Button { next(w, known: false) } label: { Text(L("Didn't know", "ما عرفتها")).frame(maxWidth: .infinity) }.buttonStyle(.bordered)
+                Button { next(w, known: true) } label: { Text(L("Knew it", "عرفتها")).frame(maxWidth: .infinity) }.buttonStyle(.borderedProminent)
             }
             .controlSize(.large)
         }

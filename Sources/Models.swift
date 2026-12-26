@@ -42,7 +42,7 @@ enum ReadMode: String, Codable, Sendable { case text, page }
 enum Shelf: String, Codable, CaseIterable, Identifiable, Sendable {
     case religious, novel
     var id: String { rawValue }
-    var name: String { self == .religious ? "كتب دينية" : "روايات" }
+    var name: String { self == .religious ? L("Religious", "كتب دينية") : L("Novels", "روايات") }
 }
 
 struct Book: Codable, Identifiable, Sendable {

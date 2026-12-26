@@ -79,7 +79,7 @@ final class Library: ObservableObject {
 
     private func save() {
         do { try JSONEncoder().encode(books).write(to: Self.index, options: .atomic) }
-        catch { message = "ما قدرت أحفظ التغييرات. تأكد إن في الجهاز مساحة فاضية." }
+        catch { message = L("Couldn't save your changes. Check that the phone has free space.", "ما قدرت أحفظ التغييرات. تأكد إن في الجهاز مساحة فاضية.") }
     }
 
     func book(_ id: UUID) -> Book? { books.first { $0.id == id } }
@@ -117,7 +117,7 @@ final class Library: ObservableObject {
         let ours = [URL.documentsDirectory, URL.temporaryDirectory].map { $0.resolvingSymlinksInPath().path }
         for (n, url) in ordered.enumerated() {
             let base = Self.baseName(url)
-            busy = ordered.count > 1 ? "أضيف \(n + 1) من \(ordered.count)" : "أضيف الكتاب"
+            busy = ordered.count > 1 ? L("Adding \(n + 1) of \(ordered.count)", "أضيف \(n + 1) من \(ordered.count)") : L("Adding the book", "أضيف الكتاب")
             var ok = false
             if url.pathExtension.lowercased() == "txt",
                let owner = books.first(where: { $0.kind == .pdf && !$0.hasText && $0.source == base }) {
@@ -132,7 +132,7 @@ final class Library: ObservableObject {
         }
         busy = nil
         findWaiting()
-        if !failed.isEmpty { message = "ما قدرت أفتح:\n" + failed.joined(separator: "\n") }
+        if !failed.isEmpty { message = L("Couldn't open:\n", "ما قدرت أفتح:\n") + failed.joined(separator: "\n") }
     }
 
     /// Gives a scanned PDF its text ("===== صفحة N =====" files).

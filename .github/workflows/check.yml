@@ -8,9 +8,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: a, shots: "library text marks resume library2" }
-          - { name: b, shots: "page pagedark style" }
-          - { name: c, shots: "dark search meaning words picker" }
+          - { name: a, shots: "text library library-dark list notebook" }
+          - { name: b, shots: "page page-dark style settings settings-dark" }
+          - { name: c, shots: "novel meaning words ar-library ar-settings picker" }
     steps:
       - uses: actions/checkout@v4
       - name: Build
@@ -32,7 +32,7 @@ jobs:
           for S in ${{ matrix.shots }}; do
             xcrun simctl launch --terminate-running-process --stdout="$PWD/shots/$S.log" "$ID" $B -shot $S
             # Wait for the app to say it is ready, then let the screen settle.
-            case $S in library*) W=BOOKS;; *) W=SHOT;; esac
+            W=SHOT
             for _ in $(seq 40); do grep -q "$W" "shots/$S.log" 2>/dev/null && break; sleep 0.5; done
             sleep 2.5
             xcrun simctl io "$ID" screenshot "shots/$S.png"

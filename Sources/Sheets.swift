@@ -31,16 +31,16 @@ struct MarksSheet: View {
             .foregroundStyle(.primary)
             .overlay {
                 if tab == 0, marks.isEmpty {
-                    ContentUnavailableView("ما حطيت إشارة للحين", systemImage: "bookmark", description: Text("اضغط «وقفت هنا» وأنت تقرأ، وترجع لمكانك من هني."))
+                    ContentUnavailableView(L("No bookmarks yet", "ما حطيت إشارة للحين"), systemImage: "bookmark", description: Text(L("Tap Bookmark while reading, and come back to it from here.", "اضغط «وقفت هنا» وأنت تقرأ، وترجع لمكانك من هني.")))
                 } else if tab == 1, highlights.isEmpty {
-                    ContentUnavailableView("ما ظللت شي للحين", systemImage: "highlighter", description: Text("اضغط ضغطة طويلة على النص، حدد الجملة، واختر «تظليل»."))
+                    ContentUnavailableView(L("No highlights yet", "ما ظللت شي للحين"), systemImage: "highlighter", description: Text(L("Press and hold on the text, select a sentence, then choose Highlight.", "اضغط ضغطة طويلة على النص، حدد الجملة، واختر «تظليل».")))
                 }
             }
             .safeAreaInset(edge: .top) {
-                Picker("القائمة", selection: $tab) {
-                    Text("إشاراتي").tag(0)
-                    Text("التظليل").tag(1)
-                    if !headings.isEmpty { Text("الفهرس").tag(2) }
+                Picker(L("List", "القائمة"), selection: $tab) {
+                    Text(L("Bookmarks", "إشاراتي")).tag(0)
+                    Text(L("Highlights", "التظليل")).tag(1)
+                    if !headings.isEmpty { Text(L("Contents", "الفهرس")).tag(2) }
                 }
                 .pickerStyle(.segmented).padding(.horizontal).padding(.bottom, 8)
                 .background(.bar)
@@ -48,22 +48,22 @@ struct MarksSheet: View {
             .navigationTitle(book?.title ?? "")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("تم") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(L("Done", "تم")) { dismiss() } }
                 if tab == 1, !highlights.isEmpty {
                     ToolbarItem(placement: .primaryAction) {
                         ShareLink(item: shared(book?.title ?? "", highlights))
                     }
                 }
             }
-            .alert("ملاحظة", isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } }), presenting: editing) { target in
-                TextField("مثلاً: بداية باب العلم", text: $note)
-                Button("حفظ") {
+            .alert(L("Note", "ملاحظة"), isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } }), presenting: editing) { target in
+                TextField(L("For example: a passage to reread", "مثلاً: بداية باب العلم"), text: $note)
+                Button(L("Save", "حفظ")) {
                     library.update(id) { b in
                         if let i = b.marks.firstIndex(where: { $0.id == target }) { b.marks[i].note = note }
                         if let i = b.highlights.firstIndex(where: { $0.id == target }) { b.highlights[i].note = note }
                     }
                 }
-                Button("إلغاء", role: .cancel) {}
+                Button(L("Cancel", "إلغاء"), role: .cancel) {}
             }
         }
     }
@@ -77,10 +77,10 @@ struct MarksSheet: View {
             }
         }
         .swipeActions {
-            Button("حذف", role: .destructive) { library.update(id) { $0.marks.removeAll { $0.id == m.id } } }
-            Button("ملاحظة") { write(m.note, on: m.id) }.tint(.orange)
+            Button(L("Delete", "حذف"), role: .destructive) { library.update(id) { $0.marks.removeAll { $0.id == m.id } } }
+            Button(L("Note", "ملاحظة")) { write(m.note, on: m.id) }.tint(.orange)
         }
-        .contextMenu { Button("اكتب ملاحظة", systemImage: "square.and.pencil") { write(m.note, on: m.id) } }
+        .contextMenu { Button(L("Write a note", "اكتب ملاحظة"), systemImage: "square.and.pencil") { write(m.note, on: m.id) } }
     }
 
     private func highlightRow(_ h: Highlight) -> some View {
@@ -95,10 +95,10 @@ struct MarksSheet: View {
             }
         }
         .swipeActions {
-            Button("حذف", role: .destructive) { library.update(id) { $0.highlights.removeAll { $0.id == h.id } } }
-            Button("ملاحظة") { write(h.note ?? "", on: h.id) }.tint(.orange)
+            Button(L("Delete", "حذف"), role: .destructive) { library.update(id) { $0.highlights.removeAll { $0.id == h.id } } }
+            Button(L("Note", "ملاحظة")) { write(h.note ?? "", on: h.id) }.tint(.orange)
         }
-        .contextMenu { Button("اكتب ملاحظة", systemImage: "square.and.pencil") { write(h.note ?? "", on: h.id) } }
+        .contextMenu { Button(L("Write a note", "اكتب ملاحظة"), systemImage: "square.and.pencil") { write(h.note ?? "", on: h.id) } }
     }
 
     private func write(_ old: String, on target: UUID) { note = old; editing = target }
@@ -107,7 +107,7 @@ struct MarksSheet: View {
         var parts = [title]
         for h in all {
             var s = "«" + h.text + "»"
-            if h.page > 0 { s += " (صفحة \(h.page))" }
+            if h.page > 0 { s += L(" (page \(h.page))", " (صفحة \(h.page))") }
             if let n = h.note, !n.isEmpty { s += "\n" + n }
             parts.append(s)
         }
@@ -117,7 +117,7 @@ struct MarksSheet: View {
     private func pick(_ p: Place) { dismiss(); open(p) }
 
     private func line(_ page: Int, _ date: Date) -> String {
-        (page > 0 ? "صفحة \(page) · " : "") + date.formatted(date: .abbreviated, time: .shortened)
+        (page > 0 ? L("Page \(page) · ", "صفحة \(page) · ") : "") + date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Locale(identifier: Lang.arabic ? "ar" : "en")))
     }
 }
 
@@ -139,12 +139,12 @@ struct SearchSheet: View {
         NavigationStack {
             List {
                 if !hits.isEmpty {
-                    Section(hits.count == Self.limit ? "أول \(Self.limit) نتيجة" : "عدد النتائج: \(hits.count)") {
+                    Section(hits.count == Self.limit ? L("First \(Self.limit) results", "أول \(Self.limit) نتيجة") : L("Results: \(hits.count)", "عدد النتائج: \(hits.count)")) {
                         ForEach(hits) { h in
                             Button { dismiss(); open(Place(block: h.id, frac: 0, page: h.page)) } label: {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(h.text)
-                                    if h.page > 0 { Text("صفحة \(h.page)").font(.caption).foregroundStyle(.secondary) }
+                                    if h.page > 0 { Text(L("Page \(h.page)", "صفحة \(h.page)")).font(.caption).foregroundStyle(.secondary) }
                                 }
                             }
                             .foregroundStyle(.primary)
@@ -155,16 +155,16 @@ struct SearchSheet: View {
             .overlay {
                 if hits.isEmpty {
                     if searched.isEmpty {
-                        ContentUnavailableView("ابحث في الكتاب", systemImage: "magnifyingglass", description: Text("اكتب بدون تشكيل ولا همزات، عادي."))
+                        ContentUnavailableView(L("Search this book", "ابحث في الكتاب"), systemImage: "magnifyingglass", description: Text(L("Arabic vowel marks and hamzas don't matter.", "اكتب بدون تشكيل ولا همزات، عادي.")))
                     } else {
-                        ContentUnavailableView("ما لقيت «\(searched)»", systemImage: "magnifyingglass", description: Text("جرب كلمة أقصر، يمكن الكلمة انقرت غلط من صورة الكتاب."))
+                        ContentUnavailableView(L("No results for “\(searched)”", "ما لقيت «\(searched)»"), systemImage: "magnifyingglass", description: Text(L("Try a shorter word. Text read from a scan can have mistakes.", "جرب كلمة أقصر، يمكن الكلمة انقرت غلط من صورة الكتاب.")))
                     }
                 }
             }
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "كلمة أو جملة")
-            .navigationTitle("بحث")
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: L("Word or phrase", "كلمة أو جملة"))
+            .navigationTitle(L("Search", "بحث"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("تم") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L("Done", "تم")) { dismiss() } } }
         }
         .onAppear { if !start.isEmpty { query = start } }
         .task(id: query) { await search() }
@@ -208,16 +208,16 @@ struct EditSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField("اسم الكتاب", text: $book.title, axis: .vertical)
-                TextField("المؤلف", text: $book.author)
-                Picker("الرف", selection: $book.shelf) { ForEach(Shelf.allCases) { Text($0.name).tag($0) } }
+                TextField(L("Title", "اسم الكتاب"), text: $book.title, axis: .vertical)
+                TextField(L("Author", "المؤلف"), text: $book.author)
+                Picker(L("Shelf", "الرف"), selection: $book.shelf) { ForEach(Shelf.allCases) { Text($0.name).tag($0) } }
             }
-            .navigationTitle("تعديل الكتاب")
+            .navigationTitle(L("Edit book", "تعديل الكتاب"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("إلغاء") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(L("Cancel", "إلغاء")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("حفظ") {
+                    Button(L("Save", "حفظ")) {
                         let new = book
                         library.update(book.id) { $0.title = new.title; $0.author = new.author; $0.shelf = new.shelf }
                         dismiss()

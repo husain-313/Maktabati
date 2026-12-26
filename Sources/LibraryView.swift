@@ -3,12 +3,21 @@ import UniformTypeIdentifiers
 
 struct LibraryView: View {
     @EnvironmentObject var library: Library
-    @EnvironmentObject var styles: StyleStore
-    @Environment(\.scenePhase) private var phase
+    @EnvironmentObject var settings: AppSettings
+    @EnvironmentObject var router: Router
 
     enum Filter: String, CaseIterable, Identifiable {
-        case all = "الكل", reading = "أقرأه الحين", religious = "كتب دينية", novel = "روايات", done = "خلصته"
+        case all, reading, religious, novel, done
         var id: String { rawValue }
+        var name: String {
+            switch self {
+            case .all: L("All", "الكل")
+            case .reading: L("Reading", "أقرأه الحين")
+            case .religious: Shelf.religious.name
+            case .novel: Shelf.novel.name
+            case .done: L("Finished", "خلصته")
+            }
+        }
         func has(_ b: Book) -> Bool {
             switch self {
             case .all: true
@@ -27,59 +36,64 @@ struct LibraryView: View {
         var types: [UTType] { if case .text = self { [.plainText] } else { [.pdf, .epub, .plainText] } }
         var many: Bool { if case .text = self { false } else { true } }
     }
-    struct Opened: Identifiable { let id: UUID }
 
     @State private var filter = Filter.all
     @State private var query = ""
     @State private var pick: Pick?
-    @State private var showWords = false
-    @State private var opened: Opened?
     @State private var editing: Book?
     @State private var deleting: Book?
-    @State private var shot = ""
 
     private var shown: [Book] {
         let q = TextParser.folded(query).trimmingCharacters(in: .whitespaces)
-        return library.books
-            .filter { filter.has($0) && (q.isEmpty || TextParser.folded($0.title + " " + $0.author).contains(q)) }
-            .sorted { ($0.opened ?? $0.added) > ($1.opened ?? $1.added) }
+        let found = library.books.filter { filter.has($0) && (q.isEmpty || TextParser.folded($0.title + " " + $0.author).contains(q)) }
+        switch settings.sort {
+        case .recent: return found.sorted { ($0.opened ?? $0.added) > ($1.opened ?? $1.added) }
+        case .title: return found.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        case .author: return found.sorted { ($0.author, $0.title) < ($1.author, $1.title) }
+        case .added: return found.sorted { $0.added > $1.added }
+        }
     }
     private var current: Book? { library.books.filter(\.reading).max { $0.opened! < $1.opened! } }
+    private var home: Bool { query.isEmpty && filter == .all }
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 20) {
                     if !library.waiting.isEmpty { arrivals }
-                    if let current, query.isEmpty, filter == .all { resume(current) }
-                    if query.isEmpty, filter == .all, library.minutesToday > 0 || library.streak > 0 { habit }
+                    if home, let current { hero(current) }
+                    if home, !library.books.isEmpty { today }
                     if !library.books.isEmpty { chips }
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 104, maximum: 170), spacing: 16, alignment: .top)], spacing: 22) {
-                        ForEach(shown) { b in cell(b) }
-                    }
+                    if settings.list { rows } else { grid }
                 }
                 .padding(.horizontal)
                 .padding(.bottom, 30)
             }
+            .background(Color(.systemGroupedBackground))
             .overlay {
                 if library.books.isEmpty, library.waiting.isEmpty {
                     ContentUnavailableView {
-                        Label("مكتبتك فاضية", systemImage: "books.vertical")
+                        Label(L("Your library is empty", "مكتبتك فاضية"), systemImage: "books.vertical")
                     } description: {
-                        Text("ضيف أول كتاب من ملفاتك.")
-                    } actions: { Menu("ضيف كتاب") { addMenu }.buttonStyle(.borderedProminent) }
-                } else if shown.isEmpty, !library.books.isEmpty {
-                    ContentUnavailableView("ما في كتب هني", systemImage: "books.vertical")
+                        Text(L("Add your first PDF, EPUB or TXT book.", "ضيف أول كتاب، PDF أو EPUB أو TXT."))
+                    } actions: { Menu(L("Add a book", "ضيف كتاب")) { addMenu }.buttonStyle(.borderedProminent) }
                 }
             }
-            .navigationTitle("مكتبتي")
-            .searchable(text: $query, prompt: "اسم الكتاب أو المؤلف")
+            .navigationTitle(L("Library", "مكتبتي"))
+            .searchable(text: $query, prompt: L("Title or author", "اسم الكتاب أو المؤلف"))
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { showWords = true } label: { Image(systemName: "character.book.closed") }.accessibilityLabel("كلماتي")
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    Menu { addMenu } label: { Image(systemName: "plus") }.accessibilityLabel("ضيف كتاب")
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Menu {
+                        Picker(L("Sort by", "الترتيب"), selection: $settings.sort) {
+                            ForEach(AppSettings.Sort.allCases) { Text($0.name).tag($0) }
+                        }
+                        Picker(L("View as", "طريقة العرض"), selection: $settings.list) {
+                            Label(L("Covers", "أغلفة"), systemImage: "square.grid.2x2").tag(false)
+                            Label(L("List", "قائمة"), systemImage: "list.bullet").tag(true)
+                        }
+                    } label: { Image(systemName: "line.3.horizontal.decrease") }
+                        .accessibilityLabel(L("Sort and view", "الترتيب والعرض"))
+                    Menu { addMenu } label: { Image(systemName: "plus") }.accessibilityLabel(L("Add a book", "ضيف كتاب"))
                 }
             }
         }
@@ -99,168 +113,238 @@ struct LibraryView: View {
                     case .books(let shelf): await library.add(urls, to: shelf)
                     case .text(let id):
                         if await !library.attach(urls[0], to: id) {
-                            library.message = "هالملف ما فيه أرقام صفحات، فما أقدر أربطه بالكتاب."
+                            library.message = L("This file has no page numbers, so it can't be matched to the book.", "هالملف ما فيه أرقام صفحات، فما أقدر أربطه بالكتاب.")
                         }
                     }
                 }
             }
             .ignoresSafeArea()
         }
-        .fullScreenCover(item: $opened) { ReaderView(id: $0.id, shot: shot) }
         .sheet(item: $editing) { EditSheet(book: $0) }
-        .sheet(isPresented: $showWords) { WordsSheet() }
-        .alert("تحذف الكتاب؟", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { b in
-            Button("احذف", role: .destructive) { library.delete(b.id) }
-            Button("إلغاء", role: .cancel) {}
-        } message: { b in Text("«\(b.title)» ينحذف من التطبيق مع إشاراته وتظليله.") }
-        .alert("تنبيه", isPresented: Binding(get: { library.message != nil }, set: { if !$0 { library.message = nil } })) {
-            Button("تمام") {}
-        } message: { Text(library.message ?? "") }
-        .onOpenURL { url in
-            let shelf: Shelf = url.pathExtension.lowercased() == "pdf" ? .religious : .novel
-            Task { await library.add([url], to: shelf) }
+        .alert(L("Delete this book?", "تحذف الكتاب؟"), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { b in
+            Button(L("Delete", "احذف"), role: .destructive) { library.delete(b.id) }
+            Button(L("Cancel", "إلغاء"), role: .cancel) {}
+        } message: { b in
+            Text(L("“\(b.title)” will be removed with its bookmarks and highlights.", "«\(b.title)» ينحذف من التطبيق مع إشاراته وتظليله."))
         }
-        .onChange(of: phase) { _, now in if now == .active, library.busy == nil { library.findWaiting() } }
         #if DEBUG
-        .task { await pose() }
+        .task {
+            try? await Task.sleep(for: .seconds(1.5))
+            if UserDefaults.standard.string(forKey: "shot") == "picker" { pick = .books(.novel) }
+        }
         #endif
     }
 
     @ViewBuilder private var addMenu: some View {
         ForEach(Shelf.allCases) { s in
-            Button("ضيف إلى \(s.name)") { pick = .books(s) }
+            Button(L("Add to \(s.name)", "ضيف إلى \(s.name)"), systemImage: s == .novel ? "text.book.closed" : "moon.stars") { pick = .books(s) }
         }
     }
 
+    // MARK: Top of the page
+
     private var arrivals: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("وصلت ملفات جديدة: \(library.waiting.count)").font(.headline)
+            Text(L("New files: \(library.waiting.count)", "وصلت ملفات جديدة: \(library.waiting.count)")).font(.headline)
             HStack {
                 ForEach(Shelf.allCases) { s in
-                    Button("ضيفها إلى \(s.name)") { let w = library.waiting; Task { await library.add(w, to: s) } }
+                    Button(L("Add to \(s.name)", "ضيفها إلى \(s.name)")) { let w = library.waiting; Task { await library.add(w, to: s) } }
                         .buttonStyle(.bordered)
                 }
             }
             .font(.subheadline)
             .disabled(library.busy != nil)
         }
-        .padding(14)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    private func hero(_ b: Book) -> some View {
+        Button { router.open(b.id) } label: {
+            HStack(spacing: 18) {
+                Cover(book: b).frame(width: 96).shadow(color: .black.opacity(0.25), radius: 8, y: 4)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(b.title).font(.title3.bold()).lineLimit(3).multilineTextAlignment(.leading)
+                    if !b.author.isEmpty { Text(b.author).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
+                    ProgressView(value: min(max(b.progress, 0), 1))
+                    Text(spot(b)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                    Label(L("Continue", "كمّل قراءة"), systemImage: "book.fill")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 16).padding(.vertical, 9)
+                        .background(Color(UIColor(hex: settings.accent)), in: Capsule())
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(18)
+            .background {
+                RoundedRectangle(cornerRadius: 22).fill(Color(.secondarySystemGroupedBackground))
+                    .overlay(RoundedRectangle(cornerRadius: 22).fill(settings.tint.opacity(0.10)))
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var today: some View {
+        let done = library.minutesToday, goal = max(settings.goal, 1)
+        return HStack(spacing: 16) {
+            ZStack {
+                Circle().stroke(settings.tint.opacity(0.18), lineWidth: 6)
+                Circle().trim(from: 0, to: min(Double(done) / Double(goal), 1))
+                    .stroke(settings.tint, style: StrokeStyle(lineWidth: 6, lineCap: .round)).rotationEffect(.degrees(-90))
+                Image(systemName: done >= goal ? "checkmark" : "book").font(.subheadline.weight(.semibold)).foregroundStyle(settings.tint)
+            }
+            .frame(width: 48, height: 48)
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(L("\(done) of \(goal) min today", "اليوم \(done) من \(goal) دقيقة")).font(.headline).monospacedDigit()
+                Text(library.streak > 0 ? L("Days in a row: \(library.streak)", "أيام ورا بعض: \(library.streak)")
+                                        : L("Read a little to start a streak", "اقرأ شوي وابدأ عداد الأيام"))
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
     }
 
     private var chips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(Filter.allCases) { f in
-                    Button(f.rawValue) { filter = f }
-                        .font(.subheadline.weight(.medium))
-                        .padding(.horizontal, 14).frame(minHeight: 36)
-                        .foregroundStyle(filter == f ? Color(.systemBackground) : .primary)
-                        .background(filter == f ? Color.primary : Color(.secondarySystemBackground), in: Capsule())
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(filter == f ? .isSelected : [])
+                    let on = filter == f
+                    Button { filter = f } label: {
+                        HStack(spacing: 6) {
+                            Text(f.name)
+                            Text("\(library.books.filter(f.has).count)").foregroundStyle(on ? .white.opacity(0.75) : .secondary)
+                        }
+                        .font(.subheadline.weight(.medium)).monospacedDigit()
+                        .padding(.horizontal, 14).frame(minHeight: 38)
+                        .foregroundStyle(on ? .white : .primary)
+                        .background(on ? Color(UIColor(hex: settings.accent)) : Color(.secondarySystemGroupedBackground), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
         }
         .scrollClipDisabled()
     }
 
-    private func resume(_ b: Book) -> some View {
-        Button { opened = Opened(id: b.id) } label: {
-            HStack(spacing: 14) {
-                Cover(book: b).frame(width: 62)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("كمّل قراءة").font(.subheadline.weight(.semibold)).foregroundStyle(.tint)
-                    Text(b.title).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
-                    ProgressView(value: min(max(b.progress, 0), 1))
-                    Text(spot(b)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+    private func spot(_ b: Book) -> String {
+        guard b.pages > 0 else { return percent(b.progress) }
+        let page = max(b.place.page, 1)
+        return L("Page \(page) of \(b.pages)", "صفحة \(page) من \(b.pages)") + " · " + percent(b.progress)
+    }
+
+    // MARK: Books
+
+    @ViewBuilder private var nothing: some View {
+        if shown.isEmpty, !library.books.isEmpty {
+            Text(L("No books here", "ما في كتب هني")).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 40)
+        }
+    }
+
+    private var grid: some View {
+        Group {
+            nothing
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104, maximum: 170), spacing: 18, alignment: .top)], spacing: 24) {
+                ForEach(shown) { b in
+                    Button { router.open(b.id) } label: {
+                        VStack(alignment: .leading, spacing: 7) {
+                            Cover(book: b).shadow(color: .black.opacity(0.18), radius: 5, y: 3)
+                                .overlay(alignment: .topTrailing) {
+                                    if b.finished { Image(systemName: "checkmark.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white, .green).padding(6) }
+                                }
+                            Text(b.title).font(.footnote.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
+                            state(b)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu { menu(b) }
                 }
             }
-            .padding(14)
-            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
         }
-        .buttonStyle(.plain)
     }
 
-    private var habit: some View {
-        HStack(spacing: 18) {
-            Label("اليوم \(library.minutesToday) دقيقة", systemImage: "clock")
-            if library.streak > 0 { Label("أيام ورا بعض: \(library.streak)", systemImage: "flame") }
-        }
-        .font(.subheadline).foregroundStyle(.secondary)
-    }
-
-    private func spot(_ b: Book) -> String {
-        let percent = "\(Int((b.progress * 100).rounded()))٪"
-        return b.pages > 0 ? "صفحة \(max(b.place.page, 1)) من \(b.pages) · \(percent)" : percent
-    }
-
-    private func cell(_ b: Book) -> some View {
-        Button { opened = Opened(id: b.id) } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                Cover(book: b)
-                Text(b.title).font(.footnote.weight(.medium)).lineLimit(2).multilineTextAlignment(.leading)
-                Text(b.finished ? "خلصته" : b.opened == nil ? "جديد" : "\(Int((b.progress * 100).rounded()))٪")
-                    .font(.caption).foregroundStyle(.secondary)
+    private var rows: some View {
+        LazyVStack(spacing: 0) {
+            nothing
+            ForEach(shown) { b in
+                Button { router.open(b.id) } label: {
+                    HStack(spacing: 14) {
+                        Cover(book: b).frame(width: 46)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(b.title).font(.body.weight(.medium)).lineLimit(2).multilineTextAlignment(.leading)
+                            if !b.author.isEmpty { Text(b.author).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
+                            state(b)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.vertical, 10).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .contextMenu { menu(b) }
+                Divider()
             }
         }
-        .buttonStyle(.plain)
-        .contextMenu {
-            Button("تعديل", systemImage: "pencil") { editing = b }
-            Button(b.finished ? "رجعه لـ أقرأه الحين" : "خلصته", systemImage: b.finished ? "arrow.uturn.backward" : "checkmark") {
-                library.update(b.id) { $0.finished.toggle() }
+    }
+
+    @ViewBuilder private func state(_ b: Book) -> some View {
+        if b.reading {
+            HStack(spacing: 6) {
+                ProgressView(value: min(max(b.progress, 0), 1)).frame(maxWidth: 80)
+                Text(percent(b.progress)).font(.caption2).foregroundStyle(.secondary).monospacedDigit()
             }
-            if b.kind == .pdf, !b.hasText {
-                Button("ضيف ملف النص", systemImage: "text.badge.plus") { pick = .text(b.id) }
-            }
-            Button("حذف", systemImage: "trash", role: .destructive) { deleting = b }
+        } else {
+            Text(b.finished ? L("Finished", "خلصته") : L("New", "جديد")).font(.caption).foregroundStyle(.secondary)
         }
     }
 
-    #if DEBUG
-    /// Used only by the "Check in simulator" workflow: adds the sample books and opens the view to photograph.
-    private func pose() async {
-        guard let name = UserDefaults.standard.string(forKey: "shot") else { return }
-        if !library.waiting.isEmpty { await library.add(library.waiting, to: .religious) }
-        print("BOOKS", library.books.map { "\($0.title)|\($0.author)|\($0.kind)|text=\($0.hasText)|pages=\($0.pages)|\($0.place)|marks=\($0.marks.count)" }, library.message ?? "")
-        fflush(stdout)
-        shot = name
-        if name.hasPrefix("library") { return }
-        if name == "picker" { pick = .books(.novel); print("SHOT picker"); fflush(stdout); return }
-        if name == "words" { showWords = true; print("SHOT words"); fflush(stdout); return }
-        let dark = name == "dark" || name == "pagedark"
-        styles.style.back = dark ? "000000" : "F6ECD7"
-        styles.style.ink = dark ? "BDBDBF" : "3B2F20"
-        try? await Task.sleep(for: .milliseconds(600))
-        let kind: BookKind = ["dark", "search", "meaning"].contains(name) ? .epub : .pdf
-        if let b = library.books.first(where: { $0.kind == kind }) { opened = Opened(id: b.id) }
+    @ViewBuilder private func menu(_ b: Book) -> some View {
+        Button(L("Edit", "تعديل"), systemImage: "pencil") { editing = b }
+        Button(b.finished ? L("Mark as reading", "رجعه لـ أقرأه الحين") : L("Mark as finished", "خلصته"), systemImage: b.finished ? "arrow.uturn.backward" : "checkmark") {
+            library.update(b.id) { $0.finished.toggle() }
+        }
+        if b.kind == .pdf, !b.hasText {
+            Button(L("Add its text file", "ضيف ملف النص"), systemImage: "text.badge.plus") { pick = .text(b.id) }
+        }
+        Button(L("Delete", "حذف"), systemImage: "trash", role: .destructive) { deleting = b }
     }
-    #endif
 }
 
 struct Cover: View {
     let book: Book
     @State private var image: UIImage?
 
-    private var tint: Color {
-        let hues = [0.58, 0.07, 0.38, 0.93, 0.72, 0.13]
-        return Color(hue: hues[book.title.unicodeScalars.reduce(0) { ($0 &+ Int($1.value)) % 997 } % hues.count], saturation: 0.42, brightness: 0.45)
+    /// Books with no cover of their own get a cloth-bound one, always the same colour for the same book.
+    private var cloth: some View {
+        let hues = [0.58, 0.07, 0.38, 0.95, 0.74, 0.50]
+        let hue = hues[book.title.unicodeScalars.reduce(0) { ($0 &+ Int($1.value)) % 997 } % hues.count]
+        return GeometryReader { g in
+            let w = g.size.width
+            ZStack {
+                LinearGradient(colors: [Color(hue: hue, saturation: 0.45, brightness: 0.50), Color(hue: hue, saturation: 0.58, brightness: 0.28)],
+                               startPoint: .top, endPoint: .bottom)
+                RoundedRectangle(cornerRadius: w * 0.03).stroke(.white.opacity(0.35), lineWidth: max(w * 0.008, 0.5)).padding(w * 0.07)
+                VStack(spacing: w * 0.07) {
+                    Text(book.title).font(.custom("Amiri-Bold", size: w * 0.155)).lineLimit(4).minimumScaleFactor(0.5)
+                    if !book.author.isEmpty, w > 70 {
+                        Rectangle().fill(.white.opacity(0.4)).frame(width: w * 0.2, height: 1)
+                        Text(book.author).font(.custom("Amiri-Regular", size: w * 0.1)).lineLimit(2).minimumScaleFactor(0.6).opacity(0.85)
+                    }
+                }
+                .multilineTextAlignment(.center).foregroundStyle(.white).padding(w * 0.12)
+            }
+        }
     }
 
     var body: some View {
         Color.clear
-            .aspectRatio(0.7, contentMode: .fit)
-            .overlay {
-                if let image {
-                    Image(uiImage: image).resizable().scaledToFill()
-                } else {
-                    tint.overlay(Text(book.title).font(.footnote.weight(.semibold)).foregroundStyle(.white)
-                        .multilineTextAlignment(.center).lineLimit(5).minimumScaleFactor(0.6).padding(8))
-                }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(.primary.opacity(0.12)))
+            .aspectRatio(0.68, contentMode: .fit)
+            .overlay { if let image { Image(uiImage: image).resizable().scaledToFill() } else { cloth } }
+            .clipShape(RoundedRectangle(cornerRadius: 7))
+            .overlay(RoundedRectangle(cornerRadius: 7).stroke(.primary.opacity(0.10)))
             .accessibilityHidden(true)
             .task(id: book.id) {
                 let path = Library.cover(book.id).path

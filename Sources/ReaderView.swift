@@ -4,11 +4,19 @@ import Translation
 struct ReaderView: View {
     @EnvironmentObject var library: Library
     @EnvironmentObject var styles: StyleStore
+    @EnvironmentObject var settings: AppSettings
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
 
     let id: UUID
-    var shot = ""
+    /// Where to open the book, when it isn't where the reader left off.
+    var start: Place?
+    #if DEBUG
+    private var shot: String { UserDefaults.standard.string(forKey: "shot") == nil ? "" : UserDefaults.standard.string(forKey: "pose") ?? "" }
+    #else
+    private let shot = ""
+    #endif
 
     enum Panel: String, Identifiable { case style, marks, search; var id: String { rawValue } }
 
@@ -36,7 +44,11 @@ struct ReaderView: View {
     @State private var headings: [Int] = []
 
     private var book: Book? { library.book(id) }
-    private var style: ReaderStyle { styles.style }
+    private var style: ReaderStyle {
+        var s = styles.style
+        if settings.darkPages, scheme == .dark, !s.isDark { s.back = "000000"; s.ink = "BDBDBF" }
+        return s
+    }
     private var pages: Int { max(book?.pages ?? 0, 1) }
 
     var body: some View {
@@ -79,8 +91,8 @@ struct ReaderView: View {
                 }
                 if let back {
                     HStack(spacing: 14) {
-                        Button { self.back = nil; go(back, keep: false) } label: { Label("ارجع مكاني", systemImage: "arrow.uturn.backward") }
-                        Button { self.back = nil } label: { Image(systemName: "xmark") }.accessibilityLabel("إخفاء")
+                        Button { self.back = nil; go(back, keep: false) } label: { Label(L("Back to my place", "ارجع مكاني"), systemImage: "arrow.uturn.backward") }
+                        Button { self.back = nil } label: { Image(systemName: "xmark") }.accessibilityLabel(L("Hide", "إخفاء"))
                     }
                     .font(.subheadline.weight(.medium)).padding(.horizontal, 16).padding(.vertical, 10)
                     .background(.regularMaterial, in: Capsule())
@@ -102,7 +114,7 @@ struct ReaderView: View {
             Group {
                 switch p {
                 case .style:
-                    NavigationStack { StyleSheet(textMode: mode == .text).navigationTitle("شكل القراءة").navigationBarTitleDisplayMode(.inline) }
+                    NavigationStack { StyleSheet(textMode: mode == .text).navigationTitle(L("Reading page", "شكل القراءة")).navigationBarTitleDisplayMode(.inline) }
                         .presentationDetents([.medium, .large])
                         .presentationBackgroundInteraction(.enabled(upThrough: .medium))
                 case .marks:
@@ -112,23 +124,23 @@ struct ReaderView: View {
                 }
             }
         }
-        .alert("روح لصفحة", isPresented: $askPage) {
-            TextField("رقم الصفحة", text: $typedPage).keyboardType(.numberPad)
-            Button("روح") {
+        .alert(L("Go to page", "روح لصفحة"), isPresented: $askPage) {
+            TextField(L("Page number", "رقم الصفحة"), text: $typedPage).keyboardType(.numberPad)
+            Button(L("Go", "روح")) {
                 if let n = Int(TextParser.folded(typedPage)) { go(Place(block: -1, frac: 0, page: min(max(n, 1), pages))) }
             }
-            Button("إلغاء", role: .cancel) {}
-        } message: { Text("من 1 إلى \(pages)") }
+            Button(L("Cancel", "إلغاء"), role: .cancel) {}
+        } message: { Text(L("1 to \(pages)", "من 1 إلى \(pages)")) }
     }
 
     // MARK: Bars
 
     private var top: some View {
         HStack(spacing: 4) {
-            icon("chevron.backward", "رجوع للمكتبة") { dismiss() }
+            icon("chevron.backward", L("Back to library", "رجوع للمكتبة")) { dismiss() }
             Text(book?.title ?? "").font(.subheadline.weight(.semibold)).lineLimit(1).frame(maxWidth: .infinity)
-            if book?.hasText == true { icon("magnifyingglass", "بحث في الكتاب") { panel = .search } }
-            icon("list.bullet", "الإشارات والتظليل") { panel = .marks }
+            if book?.hasText == true { icon("magnifyingglass", L("Search this book", "بحث في الكتاب")) { panel = .search } }
+            icon("list.bullet", L("Bookmarks and highlights", "الإشارات والتظليل")) { panel = .marks }
         }
         .padding(.horizontal, 8)
         .background(.bar)
@@ -140,11 +152,11 @@ struct ReaderView: View {
                 sliding = active
                 if !active { seek(slider) }
             }
-            .accessibilityLabel("مكانك في الكتاب")
+            .accessibilityLabel(L("Your place in the book", "مكانك في الكتاب"))
             HStack(spacing: 4) {
-                icon("textformat.size", "شكل القراءة") { panel = .style }
+                icon("textformat.size", L("Reading page", "شكل القراءة")) { panel = .style }
                 if book?.kind == .pdf, book?.hasText == true {
-                    icon(mode == .text ? "doc.richtext" : "text.alignright", mode == .text ? "الصفحة الأصلية" : "النص") { swap() }
+                    icon(mode == .text ? "doc.richtext" : "text.alignright", mode == .text ? L("Original page", "الصفحة الأصلية") : L("Text", "النص")) { swap() }
                 }
                 Spacer()
                 Button {
@@ -159,7 +171,7 @@ struct ReaderView: View {
                 }
                     .buttonStyle(.plain)
                 Spacer()
-                Button { addMark(place) } label: { Label("وقفت هنا", systemImage: "bookmark.fill").font(.subheadline.weight(.semibold)) }
+                Button { addMark(place) } label: { Label(L("Bookmark", "وقفت هنا"), systemImage: "bookmark.fill").font(.subheadline.weight(.semibold)) }
                     .buttonStyle(.borderedProminent)
             }
         }
@@ -175,10 +187,10 @@ struct ReaderView: View {
 
     private var whereAmI: String {
         let at = sliding ? slider : fraction(place)
-        let percent = "\(Int((at * 100).rounded()))٪"
-        guard let n = book?.pages, n > 0 else { return percent }
+        let share = percent(at)
+        guard let n = book?.pages, n > 0 else { return share }
         let page = sliding ? target(slider).page : place.page
-        return "صفحة \(max(page, 1)) من \(n) · \(percent)"
+        return L("Page \(max(page, 1)) of \(n)", "صفحة \(max(page, 1)) من \(n)") + " · " + share
     }
 
     private func ask(_ p: Picked, _ book: Book) -> String {
@@ -193,8 +205,10 @@ struct ReaderView: View {
         let next = headings.first { $0 > place.block }
         let inPlace = Double(counts[place.block + 1] - counts[place.block]) * place.frac
         let minutes = Int(((Double(counts[next ?? blocks.count] - counts[place.block]) - inPlace) / 180).rounded(.up))
-        let what = headings.isEmpty ? "للكتاب" : "للفصل"
-        return minutes < 60 ? "باقي \(what) \(max(minutes, 1)) د تقريباً" : "باقي \(what) \(minutes / 60) س و\(minutes % 60) د تقريباً"
+        let what = headings.isEmpty ? L("in book", "للكتاب") : L("in chapter", "للفصل")
+        let long = minutes >= 60
+        let time = long ? L("\(minutes / 60) h \(minutes % 60) min", "\(minutes / 60) س و\(minutes % 60) د") : L("\(max(minutes, 1)) min", "\(max(minutes, 1)) د")
+        return L("About \(time) left \(what)", "باقي \(what) \(time) تقريباً")
     }
 
     // MARK: Moving
@@ -214,10 +228,11 @@ struct ReaderView: View {
         }.value
         headings = all.indices.filter { all[$0].h }
         mode = blocks.isEmpty ? .page : book.mode
-        if mode == .page, book.kind != .pdf { dismiss(); library.message = "ملف هالكتاب ناقص. احذفه وضيفه مرة ثانية."; return }
-        place = resolved(book.place)
+        if mode == .page, book.kind != .pdf { dismiss(); library.message = L("This book's file is missing. Delete it and add it again.", "ملف هالكتاب ناقص. احذفه وضيفه مرة ثانية."); return }
+        place = resolved(start ?? book.place)
+        if start != nil, book.opened != nil { back = book.place }
         slider = fraction(place)
-        jump = Jump(place: place)
+        jump = Jump(place: place, flash: start != nil)
         loaded = true
         tick = Date()
         library.update(id) { $0.opened = Date() }
@@ -293,7 +308,7 @@ struct ReaderView: View {
         let text = p.block >= 0 && p.block < blocks.count ? String(blocks[p.block].t.prefix(140)) : ""
         library.update(id) { $0.marks.insert(Mark(place: p, snippet: text), at: 0) }
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-        say("حطيت إشارة هنا")
+        say(L("Bookmarked", "حطيت إشارة هنا"))
     }
 
     private func say(_ s: String) {
@@ -320,7 +335,7 @@ struct ReaderView: View {
             library.update(id) { $0.highlights = [Highlight(block: n, start: 0, length: 30, text: String(blocks[n].t.prefix(30)), color: 0, page: 3)] }
             addMark(place)
         case "resume": bars = false
-        case "page", "pagedark": if mode == .text { swap() }
+        case "page": if mode == .text { swap() }
         case "style": panel = .style
         case "search": panel = .search
         case "marks": panel = .marks

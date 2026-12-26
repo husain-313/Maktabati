@@ -164,7 +164,7 @@ struct TextReader: UIViewRepresentable {
             let block = parent.blocks[i]
             let ns = block.t as NSString
             guard NSMaxRange(range) <= ns.length else { return [] }
-            let colors = ["أصفر", "أخضر", "وردي"].enumerated().map { n, name in
+            let colors = [L("Yellow", "أصفر"), L("Green", "أخضر"), L("Pink", "وردي")].enumerated().map { n, name in
                 UIAction(title: name) { [weak self] _ in
                     self?.parent.onHighlight(Highlight(block: i, start: range.location, length: range.length,
                                                        text: ns.substring(with: range), color: n, page: block.p))
@@ -172,16 +172,16 @@ struct TextReader: UIViewRepresentable {
             }
             var out: [UIMenuElement] = []
             if let picked = Picked(range, in: block.t) {
-                if picked.isWord { out.append(UIAction(title: "المعنى") { [weak self] _ in self?.parent.onMeaning(picked) }) }
-                out.append(UIAction(title: "ترجمة") { [weak self] _ in self?.parent.onTranslate(picked) })
-                out.append(UIAction(title: "اسأل كلود") { [weak self] _ in self?.parent.onAsk(picked) })
+                if picked.isWord { out.append(UIAction(title: L("Meaning", "المعنى")) { [weak self] _ in self?.parent.onMeaning(picked) }) }
+                out.append(UIAction(title: L("Translate", "ترجمة")) { [weak self] _ in self?.parent.onTranslate(picked) })
+                out.append(UIAction(title: L("Ask Claude", "اسأل كلود")) { [weak self] _ in self?.parent.onAsk(picked) })
             }
-            out.append(UIMenu(title: "تظليل", children: colors))
+            out.append(UIMenu(title: L("Highlight", "تظليل"), children: colors))
             let touched = (marks[i] ?? []).filter { NSIntersectionRange($0.range, range).length > 0 }.map(\.id)
             if !touched.isEmpty {
-                out.append(UIAction(title: "شيل التظليل") { [weak self] _ in self?.parent.onUnhighlight(touched) })
+                out.append(UIAction(title: L("Remove highlight", "شيل التظليل")) { [weak self] _ in self?.parent.onUnhighlight(touched) })
             }
-            out.append(UIAction(title: "وقفت هنا") { [weak self] _ in
+            out.append(UIAction(title: L("Bookmark", "وقفت هنا")) { [weak self] _ in
                 self?.parent.onMark(Place(block: i, frac: 0, page: block.p))
             })
             return out
@@ -245,7 +245,7 @@ final class BlockCell: UITableViewCell, UITextViewDelegate {
         right.constant = side
         bottom.constant = style.size * (0.55 + style.line * 0.5)
         pageLabel.isHidden = !newPage
-        pageLabel.text = "صفحة \(b.p)"
+        pageLabel.text = L("Page \(b.p)", "صفحة \(b.p)")
         pageLabel.textColor = style.inkColor.withAlphaComponent(0.55)
 
         let arabic = b.t.isArabic

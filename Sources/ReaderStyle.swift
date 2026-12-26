@@ -16,23 +16,23 @@ struct ReaderStyle: Codable, Equatable {
     var turns: Bool { tapTurns ?? true }
 
     struct Theme: Identifiable { let name, back, ink: String; var id: String { back } }
-    static let themes = [
-        Theme(name: "أبيض", back: "FFFFFF", ink: "1B1B1D"),
-        Theme(name: "ورقي", back: "F6ECD7", ink: "3B2F20"),
-        Theme(name: "أخضر", back: "DCE8D8", ink: "22301F"),
-        Theme(name: "رمادي", back: "38383B", ink: "E2E2E4"),
-        Theme(name: "كحلي", back: "14213A", ink: "D5DEEE"),
-        Theme(name: "أسود", back: "000000", ink: "BDBDBF"),
-    ]
+    static var themes: [Theme] { [
+        Theme(name: L("White", "أبيض"), back: "FFFFFF", ink: "1B1B1D"),
+        Theme(name: L("Paper", "ورقي"), back: "F6ECD7", ink: "3B2F20"),
+        Theme(name: L("Green", "أخضر"), back: "DCE8D8", ink: "22301F"),
+        Theme(name: L("Grey", "رمادي"), back: "38383B", ink: "E2E2E4"),
+        Theme(name: L("Navy", "كحلي"), back: "14213A", ink: "D5DEEE"),
+        Theme(name: L("Black", "أسود"), back: "000000", ink: "BDBDBF"),
+    ] }
 
     struct Face: Identifiable { let name, regular, heavy: String; var id: String { regular } }
-    static let faces = [
-        Face(name: "نسخ", regular: "NotoNaskhArabic-Regular", heavy: "NotoNaskhArabic-Regular"),
-        Face(name: "أميري", regular: "Amiri-Regular", heavy: "Amiri-Bold"),
-        Face(name: "شهرزاد", regular: "ScheherazadeNew-Regular", heavy: "ScheherazadeNew-Bold"),
-        Face(name: "تجوال", regular: "Tajawal-Regular", heavy: "Tajawal-Bold"),
-        Face(name: "خط الآيفون", regular: "system", heavy: "system"),
-    ]
+    static var faces: [Face] { [
+        Face(name: L("Naskh", "نسخ"), regular: "NotoNaskhArabic-Regular", heavy: "NotoNaskhArabic-Regular"),
+        Face(name: L("Amiri", "أميري"), regular: "Amiri-Regular", heavy: "Amiri-Bold"),
+        Face(name: L("Scheherazade", "شهرزاد"), regular: "ScheherazadeNew-Regular", heavy: "ScheherazadeNew-Bold"),
+        Face(name: L("Tajawal", "تجوال"), regular: "Tajawal-Regular", heavy: "Tajawal-Bold"),
+        Face(name: L("iPhone font", "خط الآيفون"), regular: "system", heavy: "system"),
+    ] }
 
     func uiFont(heading: Bool = false) -> UIFont {
         let heavy = bold || heading
@@ -85,7 +85,11 @@ extension UIColor {
 
 struct StyleSheet: View {
     @EnvironmentObject var store: StyleStore
+    @EnvironmentObject var settings: AppSettings
+    @Environment(\.colorScheme) private var scheme
     let textMode: Bool
+    /// Shows a sample paragraph, for use outside a book.
+    var preview = false
 
     private func color(_ path: WritableKeyPath<ReaderStyle, String>) -> Binding<Color> {
         Binding(get: { Color(UIColor(hex: store.style[keyPath: path])) },
@@ -94,24 +98,33 @@ struct StyleSheet: View {
 
     var body: some View {
         Form {
-            Section("الإضاءة") {
+            if preview {
+                Text(verbatim: "وخير جليسٍ في الزمان كتابُ\nA good book is good company.")
+                    .font(Font(store.style.uiFont() as CTFont)).lineSpacing(store.style.size * store.style.line)
+                    .foregroundStyle(Color(store.style.inkColor)).multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity).padding(.vertical, 14)
+                    .listRowBackground(Color(store.style.backColor))
+            }
+            Section(L("Brightness", "الإضاءة")) {
                 HStack {
                     Image(systemName: "sun.min").accessibilityHidden(true)
                     Slider(value: Binding(get: { store.style.brightness ?? Double(UIScreen.main.brightness) },
                                           set: { store.style.brightness = $0 }), in: 0.01...1)
-                        .accessibilityLabel("الإضاءة")
+                        .accessibilityLabel(L("Brightness", "الإضاءة"))
                     Image(systemName: "sun.max").accessibilityHidden(true)
                 }
                 if store.style.brightness != nil {
-                    Button("خلها على إضاءة الجهاز") { store.style.brightness = nil }
+                    Button(L("Use the phone's brightness", "خلها على إضاءة الجهاز")) { store.style.brightness = nil }
                 }
             }
-            Section(textMode ? "الخلفية ولون الخط" : "الخلفية") {
+            Section(textMode ? L("Page and text colour", "الخلفية ولون الخط") : L("Page colour", "الخلفية")) {
                 HStack(spacing: 0) {
                     ForEach(ReaderStyle.themes) { t in
                         Button {
                             store.style.back = t.back
                             store.style.ink = t.ink
+                            // A light page picked in dark mode is a choice: stop turning it black.
+                            if scheme == .dark, !store.style.isDark { settings.darkPages = false }
                         } label: {
                             VStack(spacing: 5) {
                                 Circle().fill(Color(UIColor(hex: t.back)))
@@ -128,24 +141,24 @@ struct StyleSheet: View {
                 }
                 .padding(.vertical, 4)
                 if textMode {
-                    ColorPicker("لون خلفية من عندك", selection: color(\.back), supportsOpacity: false)
-                    ColorPicker("لون خط من عندك", selection: color(\.ink), supportsOpacity: false)
+                    ColorPicker(L("Your own page colour", "لون خلفية من عندك"), selection: color(\.back), supportsOpacity: false)
+                    ColorPicker(L("Your own text colour", "لون خط من عندك"), selection: color(\.ink), supportsOpacity: false)
                 }
             }
             if textMode {
-                Section("الخط") {
-                    Picker("نوع الخط", selection: $store.style.font) {
+                Section(L("Font", "الخط")) {
+                    Picker(L("Typeface", "نوع الخط"), selection: $store.style.font) {
                         ForEach(ReaderStyle.faces) { f in Text(f.name).tag(f.regular) }
                     }
-                    row("الحجم", $store.style.size, 14...46, small: "textformat.size.smaller", large: "textformat.size.larger")
-                    row("المسافة بين الأسطر", $store.style.line, 0...1.4, small: "text.alignright", large: "line.3.horizontal")
-                    row("الهوامش", $store.style.margin, 8...64, small: "rectangle", large: "rectangle.inset.filled")
-                    Toggle("خط عريض", isOn: $store.style.bold)
-                    Toggle("ضبط أطراف الأسطر", isOn: $store.style.justify)
+                    row(L("Size", "الحجم"), $store.style.size, 14...46, small: "textformat.size.smaller", large: "textformat.size.larger")
+                    row(L("Line spacing", "المسافة بين الأسطر"), $store.style.line, 0...1.4, small: "text.alignright", large: "line.3.horizontal")
+                    row(L("Margins", "الهوامش"), $store.style.margin, 8...64, small: "rectangle", large: "rectangle.inset.filled")
+                    Toggle(L("Bold", "خط عريض"), isOn: $store.style.bold)
+                    Toggle(L("Justify lines", "ضبط أطراف الأسطر"), isOn: $store.style.justify)
                 }
                 Section {
-                    Toggle("قلب الصفحة بلمسة", isOn: Binding(get: { store.style.turns }, set: { store.style.tapTurns = $0 }))
-                } footer: { Text("المس طرف الشاشة للصفحة الثانية، والوسط يطلع الأزرار.") }
+                    Toggle(L("Tap to turn pages", "قلب الصفحة بلمسة"), isOn: Binding(get: { store.style.turns }, set: { store.style.tapTurns = $0 }))
+                } footer: { Text(L("Tap a side to turn the page, and the middle to show the buttons.", "المس طرف الشاشة للصفحة الثانية، والوسط يطلع الأزرار.")) }
             }
         }
     }

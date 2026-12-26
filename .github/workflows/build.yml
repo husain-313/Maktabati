@@ -1,0 +1,39 @@
+name: Build IPA
+on:
+  push:
+    branches: [main]
+    paths: ["Sources/**", "project.yml", ".github/workflows/build.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Newest Xcode
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_*.app | grep -Evi 'beta|release_candidate|_rc' | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"; xcodebuild -version
+          brew install xcodegen
+          xcodegen generate
+      - name: Build (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild -project Maktabati.xcodeproj -scheme Maktabati -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -40; tail -20 build.log; exit 1; }
+      - name: Package
+        id: pack
+        run: |
+          mkdir Payload && cp -R build/Build/Products/Release-iphoneos/Maktabati.app Payload/
+          zip -qr Maktabati.ipa Payload
+          echo "version=$(grep MARKETING_VERSION project.yml | head -1 | sed -E 's/.*"(.*)".*/\1/')" >> "$GITHUB_OUTPUT"
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.pack.outputs.version }}
+          name: Maktabati ${{ steps.pack.outputs.version }}
+          files: Maktabati.ipa
+          make_latest: true

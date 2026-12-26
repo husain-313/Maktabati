@@ -1,0 +1,8 @@
+*.xcodeproj
+Sources/Info.plist
+build/
+*.ipa
+Payload/
+*.pdf
+*.epub
+!Samples/*

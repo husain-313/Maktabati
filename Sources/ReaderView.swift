@@ -1,0 +1,282 @@
+import SwiftUI
+
+struct ReaderView: View {
+    @EnvironmentObject var library: Library
+    @EnvironmentObject var styles: StyleStore
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var phase
+
+    let id: UUID
+    var shot = ""
+
+    enum Panel: String, Identifiable { case style, marks, search; var id: String { rawValue } }
+
+    @State private var blocks: [Block] = []
+    @State private var loaded = false
+    @State private var mode = ReadMode.text
+    @State private var place = Place()
+    @State private var jump = Jump(place: Place())
+    @State private var back: Place?
+    @State private var bars = true
+    @State private var panel: Panel?
+    @State private var toast: String?
+    @State private var askPage = false
+    @State private var typedPage = ""
+    @State private var slider = 0.0
+    @State private var sliding = false
+    @State private var screen: CGFloat?
+
+    private var book: Book? { library.book(id) }
+    private var style: ReaderStyle { styles.style }
+    private var pages: Int { max(book?.pages ?? 0, 1) }
+
+    var body: some View {
+        ZStack {
+            Color(style.backColor).ignoresSafeArea()
+            if let book, loaded {
+                if mode == .text {
+                    TextReader(blocks: blocks, style: style, highlights: book.highlights, jump: jump,
+                               onPlace: moved,
+                               onTap: toggleBars,
+                               onHighlight: { h in library.update(id) { $0.highlights.append(h) } },
+                               onUnhighlight: { ids in library.update(id) { $0.highlights.removeAll { ids.contains($0.id) } } },
+                               onMark: addMark)
+                        .ignoresSafeArea(edges: .bottom)
+                } else {
+                    PageReader(url: Library.file(book), style: style, jump: jump,
+                               onPage: { moved(Place(block: -1, frac: 0, page: $0)) }, onTap: toggleBars)
+                        .ignoresSafeArea(edges: .bottom)
+                }
+            } else {
+                ProgressView().tint(Color(style.inkColor))
+            }
+        }
+        .overlay(alignment: .top) { if bars { top } }
+        .overlay(alignment: .bottom) {
+            VStack(spacing: 10) {
+                if let toast {
+                    Text(toast).font(.subheadline.weight(.medium)).padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(.regularMaterial, in: Capsule())
+                }
+                if let back {
+                    HStack(spacing: 14) {
+                        Button { self.back = nil; go(back, keep: false) } label: { Label("ارجع مكاني", systemImage: "arrow.uturn.backward") }
+                        Button { self.back = nil } label: { Image(systemName: "xmark") }.accessibilityLabel("إخفاء")
+                    }
+                    .font(.subheadline.weight(.medium)).padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(.regularMaterial, in: Capsule())
+                }
+                if bars { bottom }
+            }
+        }
+        .environment(\.colorScheme, style.isDark ? .dark : .light)
+        .animation(.easeOut(duration: 0.18), value: bars)
+        .animation(.easeOut(duration: 0.18), value: toast)
+        .statusBarHidden(!bars)
+        .persistentSystemOverlays(bars ? .automatic : .hidden)
+        .task { await open() }
+        .onAppear { screen = UIScreen.main.brightness; light(); UIApplication.shared.isIdleTimerDisabled = true }
+        .onDisappear { unlight(); UIApplication.shared.isIdleTimerDisabled = false }
+        .onChange(of: style.brightness) { light() }
+        .onChange(of: phase) { _, now in if now == .active { light() } else if now == .background { unlight() } }
+        .sheet(item: $panel) { p in
+            Group {
+                switch p {
+                case .style:
+                    NavigationStack { StyleSheet(textMode: mode == .text).navigationTitle("شكل القراءة").navigationBarTitleDisplayMode(.inline) }
+                        .presentationDetents([.medium, .large])
+                        .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+                case .marks:
+                    MarksSheet(id: id, headings: blocks.enumerated().filter { $0.element.h }.map { ($0.offset, $0.element.t) }) { go($0, flash: true) }
+                case .search:
+                    SearchSheet(blocks: blocks, start: shot == "search" ? "القراءة" : "") { go($0, flash: true) }
+                }
+            }
+        }
+        .alert("روح لصفحة", isPresented: $askPage) {
+            TextField("رقم الصفحة", text: $typedPage).keyboardType(.numberPad)
+            Button("روح") {
+                if let n = Int(TextParser.folded(typedPage)) { go(Place(block: -1, frac: 0, page: min(max(n, 1), pages))) }
+            }
+            Button("إلغاء", role: .cancel) {}
+        } message: { Text("من 1 إلى \(pages)") }
+    }
+
+    // MARK: Bars
+
+    private var top: some View {
+        HStack(spacing: 4) {
+            icon("chevron.backward", "رجوع للمكتبة") { dismiss() }
+            Text(book?.title ?? "").font(.subheadline.weight(.semibold)).lineLimit(1).frame(maxWidth: .infinity)
+            if book?.hasText == true { icon("magnifyingglass", "بحث في الكتاب") { panel = .search } }
+            icon("list.bullet", "الإشارات والتظليل") { panel = .marks }
+        }
+        .padding(.horizontal, 8)
+        .background(.bar)
+    }
+
+    private var bottom: some View {
+        VStack(spacing: 4) {
+            Slider(value: $slider, in: 0...1) { active in
+                sliding = active
+                if !active { seek(slider) }
+            }
+            .accessibilityLabel("مكانك في الكتاب")
+            HStack(spacing: 4) {
+                icon("textformat.size", "شكل القراءة") { panel = .style }
+                if book?.kind == .pdf, book?.hasText == true {
+                    icon(mode == .text ? "doc.richtext" : "text.alignright", mode == .text ? "الصفحة الأصلية" : "النص") { swap() }
+                }
+                Spacer()
+                Button {
+                    typedPage = ""
+                    askPage = (book?.pages ?? 0) > 0
+                } label: { Text(whereAmI).font(.footnote).monospacedDigit().frame(minHeight: 44) }
+                    .buttonStyle(.plain)
+                Spacer()
+                Button { addMark(place) } label: { Label("وقفت هنا", systemImage: "bookmark.fill").font(.subheadline.weight(.semibold)) }
+                    .buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 6)
+        .background(alignment: .top) { Rectangle().fill(.bar).ignoresSafeArea() }
+    }
+
+    private func icon(_ name: String, _ label: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: name).font(.title3).frame(width: 44, height: 44).contentShape(Rectangle()) }
+            .accessibilityLabel(label)
+    }
+
+    private var whereAmI: String {
+        let at = sliding ? slider : fraction(place)
+        let percent = "\(Int((at * 100).rounded()))٪"
+        guard let n = book?.pages, n > 0 else { return percent }
+        let page = sliding ? target(slider).page : place.page
+        return "صفحة \(max(page, 1)) من \(n) · \(percent)"
+    }
+
+    // MARK: Moving
+
+    private func open() async {
+        guard !loaded, let book else { return }
+        let id = self.id
+        if book.hasText {
+            blocks = await Task.detached(priority: .userInitiated) {
+                (try? Data(contentsOf: Library.textFile(id))).flatMap { try? JSONDecoder().decode([Block].self, from: $0) } ?? []
+            }.value
+        }
+        mode = blocks.isEmpty ? .page : book.mode
+        if mode == .page, book.kind != .pdf { dismiss(); library.message = "ملف هالكتاب ناقص. احذفه وضيفه مرة ثانية."; return }
+        place = resolved(book.place)
+        slider = fraction(place)
+        jump = Jump(place: place)
+        loaded = true
+        library.update(id) { $0.opened = Date() }
+        #if DEBUG
+        await pose()
+        #endif
+    }
+
+    /// Fills in whichever half of a place the current mode needs.
+    private func resolved(_ p: Place) -> Place {
+        var p = p
+        if mode == .text, !blocks.isEmpty {
+            if p.block < 0 {
+                p.block = p.page > 1 ? (blocks.firstIndex { $0.p >= p.page } ?? blocks.count - 1) : 0
+                p.frac = 0
+            }
+            p.block = min(p.block, blocks.count - 1)
+            p.page = blocks[p.block].p
+        } else {
+            p.page = max(p.page, 1)
+        }
+        return p
+    }
+
+    private func fraction(_ p: Place) -> Double {
+        if mode == .text { return blocks.isEmpty ? 0 : min(1, (Double(max(p.block, 0)) + p.frac) / Double(max(blocks.count - 1, 1))) }
+        return pages > 1 ? Double(max(p.page, 1) - 1) / Double(pages - 1) : 0
+    }
+
+    private func target(_ f: Double) -> Place {
+        if mode == .text {
+            let n = Int(f * Double(max(blocks.count - 1, 0)))
+            return Place(block: n, frac: 0, page: blocks.isEmpty ? 0 : blocks[n].p)
+        }
+        return Place(block: -1, frac: 0, page: Int((f * Double(pages - 1)).rounded()) + 1)
+    }
+
+    private func moved(_ p: Place) {
+        // The text position is worth keeping while its page is still the one on screen.
+        if p.block < 0, place.block >= 0, place.page == p.page { return }
+        place = p
+        if !sliding { slider = fraction(p) }
+        let f = fraction(p), m = mode
+        library.update(id) { $0.place = p; $0.progress = f; $0.mode = m }
+    }
+
+    private func go(_ p: Place, flash: Bool = false, keep: Bool = true) {
+        if keep { back = place }
+        let p = resolved(p)
+        moved(p)
+        jump = Jump(place: p, flash: flash)
+        if flash { bars = false }
+    }
+
+    private func seek(_ f: Double) { go(target(f)) }
+
+    private func swap() {
+        mode = mode == .text ? .page : .text
+        let p = resolved(place)
+        place = p
+        jump = Jump(place: p)
+        slider = fraction(p)
+        let f = slider, m = mode
+        library.update(id) { $0.place = p; $0.progress = f; $0.mode = m }
+    }
+
+    private func toggleBars() { bars.toggle() }
+
+    private func addMark(_ p: Place) {
+        let text = p.block >= 0 && p.block < blocks.count ? String(blocks[p.block].t.prefix(140)) : ""
+        library.update(id) { $0.marks.insert(Mark(place: p, snippet: text), at: 0) }
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        say("حطيت إشارة هنا")
+    }
+
+    private func say(_ s: String) {
+        toast = s
+        Task { try? await Task.sleep(for: .seconds(1.8)); if toast == s { toast = nil } }
+    }
+
+    // MARK: Screen
+
+    private func light() {
+        if let b = style.brightness { UIScreen.main.brightness = b } else { unlight() }
+    }
+    private func unlight() { if let screen { UIScreen.main.brightness = screen } }
+
+    #if DEBUG
+    /// Poses for the pictures the "Check in simulator" workflow takes.
+    private func pose() async {
+        guard !shot.isEmpty else { return }
+        try? await Task.sleep(for: .seconds(1))
+        switch shot {
+        case "text":
+            go(Place(block: -1, frac: 0, page: 3), keep: false)
+            let n = place.block
+            library.update(id) { $0.highlights = [Highlight(block: n, start: 0, length: 30, text: String(blocks[n].t.prefix(30)), color: 0, page: 3)] }
+            addMark(place)
+        case "resume": bars = false
+        case "page", "pagedark": if mode == .text { swap() }
+        case "style": panel = .style
+        case "search": panel = .search
+        case "marks": panel = .marks
+        default: break
+        }
+        print("SHOT \(shot) blocks=\(blocks.count) place=\(place) mode=\(mode) first=\(blocks.prefix(4).map { "\($0.p):\($0.t.count)" })")
+        fflush(stdout)
+    }
+    #endif
+}

@@ -57,7 +57,11 @@ final class PageTurn {
         CATransaction.commit()
     }
 
+    private var done = false
+    /// Once only: a late second call would stop the turn that came after this one.
     private func clean() {
+        guard !done else { return }
+        done = true
         cover.removeFromSuperview()
         page.layer.removeAnimation(forKey: "turn")
         if Self.running === self { Self.running = nil }

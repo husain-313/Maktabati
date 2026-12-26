@@ -55,11 +55,10 @@ struct SettingsView: View {
                     LabeledContent(L("Version", "النسخة"), value: Updater.version)
                     Button { Task { await updater.update() } } label: {
                         HStack {
-                            Label(updater.newer.map { L("Download \($0)", "حمّل \($0)") } ?? L("Update the app", "حدّث التطبيق"), systemImage: "arrow.down.circle.fill")
+                            Label(updater.newer.map { L("Download \($0)", "حمّل \($0)") } ?? L("Download the latest version", "حمّل آخر نسخة"), systemImage: "arrow.down.circle.fill")
                             Spacer()
                             switch updater.state {
                             case .checking, .downloading: ProgressView()
-                            case .latest: Text(L("Up to date", "عندك آخر نسخة")).foregroundStyle(.secondary)
                             default: EmptyView()
                             }
                         }

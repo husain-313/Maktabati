@@ -6,7 +6,7 @@ import Security
 @MainActor
 final class Updater: ObservableObject {
     enum State: Equatable {
-        case idle, checking, downloading(String), latest, failed(String)
+        case idle, checking, downloading(String), failed(String)
     }
     @Published var state = State.idle
     @Published var askKey = false
@@ -38,7 +38,7 @@ final class Updater: ObservableObject {
     }
     func forgetKey() { Key.write(nil); newer = nil; state = .idle }
 
-    /// One tap: look, download, and hand the file over to the signing app.
+    /// One tap always downloads the newest version, even when it is the one installed, and hands it to the signing app.
     func update() async {
         guard state != .checking else { return }
         if case .downloading = state { return }
@@ -46,8 +46,7 @@ final class Updater: ObservableObject {
         state = .checking
         do {
             let release = try await find(key)
-            guard Self.isNewer(release.version, than: Self.version) else { newer = nil; state = .latest; return }
-            newer = release.version
+            newer = Self.isNewer(release.version, than: Self.version) ? release.version : nil
             guard let asset = release.assets.first(where: { $0.name.hasSuffix(".ipa") }) else { throw Problem.other }
             state = .downloading(release.version)
             let temp = try await get(asset.url, key, accept: "application/octet-stream")

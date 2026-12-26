@@ -10,7 +10,7 @@ jobs:
         include:
           - { name: a, shots: "library text marks resume library2" }
           - { name: b, shots: "page pagedark style" }
-          - { name: c, shots: "dark search meaning words" }
+          - { name: c, shots: "dark search meaning words picker" }
     steps:
       - uses: actions/checkout@v4
       - name: Build

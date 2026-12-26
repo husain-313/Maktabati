@@ -19,13 +19,19 @@ struct LibraryView: View {
             }
         }
     }
-    enum Pick { case books(Shelf), text(UUID) }
+    enum Pick: Identifiable {
+        case books(Shelf), text(UUID)
+        var id: String {
+            switch self { case .books(let s): s.rawValue; case .text(let id): id.uuidString }
+        }
+        var types: [UTType] { if case .text = self { [.plainText] } else { [.pdf, .epub, .plainText] } }
+        var many: Bool { if case .text = self { false } else { true } }
+    }
     struct Opened: Identifiable { let id: UUID }
 
     @State private var filter = Filter.all
     @State private var query = ""
-    @State private var pick = Pick.books(.religious)
-    @State private var picking = false
+    @State private var pick: Pick?
     @State private var showWords = false
     @State private var opened: Opened?
     @State private var editing: Book?
@@ -84,17 +90,21 @@ struct LibraryView: View {
                     .background(.regularMaterial, in: Capsule()).padding(.bottom, 20)
             }
         }
-        .fileImporter(isPresented: $picking, allowedContentTypes: types, allowsMultipleSelection: many) { result in
-            guard case .success(let urls) = result, !urls.isEmpty else { return }
-            Task {
-                switch pick {
-                case .books(let shelf): await library.add(urls, to: shelf)
-                case .text(let id):
-                    if await !library.attach(urls[0], to: id) {
-                        library.message = "هالملف ما فيه أرقام صفحات، فما أقدر أربطه بالكتاب."
+        .sheet(item: $pick) { p in
+            FilePicker(types: p.types, many: p.many) { urls in
+                pick = nil
+                guard !urls.isEmpty else { return }
+                Task {
+                    switch p {
+                    case .books(let shelf): await library.add(urls, to: shelf)
+                    case .text(let id):
+                        if await !library.attach(urls[0], to: id) {
+                            library.message = "هالملف ما فيه أرقام صفحات، فما أقدر أربطه بالكتاب."
+                        }
                     }
                 }
             }
+            .ignoresSafeArea()
         }
         .fullScreenCover(item: $opened) { ReaderView(id: $0.id, shot: shot) }
         .sheet(item: $editing) { EditSheet(book: $0) }
@@ -116,12 +126,9 @@ struct LibraryView: View {
         #endif
     }
 
-    private var types: [UTType] { if case .text = pick { [.plainText] } else { [.pdf, .epub, .plainText] } }
-    private var many: Bool { if case .text = pick { false } else { true } }
-
     @ViewBuilder private var addMenu: some View {
         ForEach(Shelf.allCases) { s in
-            Button("ضيف إلى \(s.name)") { pick = .books(s); picking = true }
+            Button("ضيف إلى \(s.name)") { pick = .books(s) }
         }
     }
 
@@ -205,7 +212,7 @@ struct LibraryView: View {
                 library.update(b.id) { $0.finished.toggle() }
             }
             if b.kind == .pdf, !b.hasText {
-                Button("ضيف ملف النص", systemImage: "text.badge.plus") { pick = .text(b.id); picking = true }
+                Button("ضيف ملف النص", systemImage: "text.badge.plus") { pick = .text(b.id) }
             }
             Button("حذف", systemImage: "trash", role: .destructive) { deleting = b }
         }
@@ -220,6 +227,7 @@ struct LibraryView: View {
         fflush(stdout)
         shot = name
         if name.hasPrefix("library") { return }
+        if name == "picker" { pick = .books(.novel); print("SHOT picker"); fflush(stdout); return }
         if name == "words" { showWords = true; print("SHOT words"); fflush(stdout); return }
         let dark = name == "dark" || name == "pagedark"
         styles.style.back = dark ? "000000" : "F6ECD7"

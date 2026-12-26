@@ -113,7 +113,8 @@ final class Library: ObservableObject {
         // Texts go last, so each one finds the PDF it belongs to.
         let ordered = urls.sorted { ($0.pathExtension.lowercased() == "txt" ? 1 : 0) < ($1.pathExtension.lowercased() == "txt" ? 1 : 0) }
         var failed: [String] = []
-        let home = URL.documentsDirectory.resolvingSymlinksInPath().path
+        // Our own copies: the shared folder, and what the picker left in the temporary one.
+        let ours = [URL.documentsDirectory, URL.temporaryDirectory].map { $0.resolvingSymlinksInPath().path }
         for (n, url) in ordered.enumerated() {
             let base = Self.baseName(url)
             busy = ordered.count > 1 ? "أضيف \(n + 1) من \(ordered.count)" : "أضيف الكتاب"
@@ -127,7 +128,7 @@ final class Library: ObservableObject {
                 ok = true
             }
             if !ok { failed.append(base) }
-            else if url.resolvingSymlinksInPath().path.hasPrefix(home) { try? FileManager.default.removeItem(at: url) }
+            else if ours.contains(where: { url.resolvingSymlinksInPath().path.hasPrefix($0) }) { try? FileManager.default.removeItem(at: url) }
         }
         busy = nil
         findWaiting()

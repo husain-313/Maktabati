@@ -80,7 +80,14 @@ final class TouchTests: XCTestCase {
         XCTAssertTrue(item(app, "Bookmark").waitForExistence(timeout: 60))
         sleep(5)
         func here() -> String { app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Page ' AND label CONTAINS ' of 12'")).firstMatch.label }
-        let first = here()
+        // The chapter jumped to starts the page, right under the clock.
+        func heading() -> CGFloat {
+            app.textViews.matching(NSPredicate(format: "value CONTAINS %@", "الفصل رقم 4")).firstMatch.frame.minY
+        }
+        let first = here(), began = heading()
+        picture(app, "flip-0-start")
+        XCTAssertGreaterThan(began, 40)
+        XCTAssertLessThan(began, 150)
         for _ in 0..<3 { app.swipeRight(); sleep(1) }
         picture(app, "flip-forward")
         let far = here()
@@ -89,6 +96,7 @@ final class TouchTests: XCTestCase {
         print("PAGES", first, "|", far, "|", here())
         XCTAssertNotEqual(far, first)
         XCTAssertEqual(here(), first)
+        XCTAssertEqual(heading(), began, accuracy: 1)
     }
 
     func testPage() { highlight("touchpage", at: CGVector(dx: 0.7, dy: 0.2), drag: CGVector(dx: 0.4, dy: 0.225)) }

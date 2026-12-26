@@ -112,15 +112,34 @@ struct TextReader: UIViewRepresentable {
             // Room for the bars while scrolling. A turned page fills the screen, and any line may start one.
             t.contentInset = flips ? UIEdgeInsets(top: 18, left: 0, bottom: t.bounds.height, right: 0) : UIEdgeInsets(top: 58, left: 0, bottom: 130, right: 0)
             let path = IndexPath(row: min(max(place.block, 0), parent.blocks.count - 1), section: 0)
-            for _ in 0..<3 {
+            for _ in 0..<2 {
                 t.scrollToRow(at: path, at: .top, animated: false)
                 t.layoutIfNeeded()
             }
-            let r = t.rectForRow(at: path)
-            let lowest = max(-t.contentInset.top, t.contentSize.height + t.contentInset.bottom - t.bounds.height)
-            let y = r.minY + r.height * place.frac - t.contentInset.top
-            t.setContentOffset(CGPoint(x: 0, y: min(max(y, -t.contentInset.top), lowest)), animated: false)
+            let frac = place.frac
+            pin(path.row) { $0 * frac }
             if flips { settle() } else { t.uncover() }
+        }
+
+        /// Puts a spot of a row at the reading line and makes sure it stays there. Rows above it get their real heights
+        /// only once shown, which moves everything below them, so this looks again until nothing moves.
+        private func pin(_ row: Int, _ into: (CGFloat) -> CGFloat) {
+            guard let t = table, row < t.numberOfRows(inSection: 0) else { return }
+            let path = IndexPath(row: row, section: 0)
+            for _ in 0..<12 {
+                let r = t.rectForRow(at: path)
+                let lowest = max(-t.contentInset.top, t.contentSize.height + t.contentInset.bottom - t.bounds.height)
+                let y = min(max(r.minY + into(r.height) - t.contentInset.top, -t.contentInset.top), lowest)
+                let there = abs(t.contentOffset.y - y) < 0.5
+                if !there { t.contentOffset.y = y }
+                t.layoutIfNeeded()
+                if there, abs(t.rectForRow(at: path).minY - r.minY) < 0.5, abs(t.contentOffset.y - y) < 0.5 { return }
+            }
+        }
+        /// The row at a height, and how far into it that is.
+        private func spot(_ y: CGFloat) -> (row: Int, into: CGFloat)? {
+            guard let t = table, let path = t.indexPathForRow(at: CGPoint(x: t.bounds.midX, y: max(y + 1, 1))) else { return nil }
+            return (path.row, max(y - t.rectForRow(at: path).minY, 0))
         }
 
         // MARK: Pages
@@ -139,8 +158,22 @@ struct TextReader: UIViewRepresentable {
             t.layoutIfNeeded()
             var top = t.contentOffset.y + t.contentInset.top
             if let line = t.lines().last(where: { $0.minY <= top + 3 }), line.maxY > top + 3 { top = line.minY }
-            t.contentOffset.y = top - t.contentInset.top
-            t.layoutIfNeeded()
+            guard let start = spot(top) else { return }
+            hold(start)
+            // Once more after UIKit has finished its own pass, in case a row changed its height in it.
+            settling += 1
+            let mine = settling
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.settling == mine, self.flips else { return }
+                self.hold(start)
+            }
+        }
+        private var settling = 0
+
+        private func hold(_ start: (row: Int, into: CGFloat)) {
+            guard let t = table else { return }
+            pin(start.row) { _ in start.into }
+            let top = t.contentOffset.y + t.contentInset.top
             let end = t.lines().first { $0.minY >= top - 1 && $0.maxY > top + pageHeight }?.minY ?? top + pageHeight
             t.cover(top: top, bottom: max(end, top + 40))
             remember()
@@ -152,21 +185,14 @@ struct TextReader: UIViewRepresentable {
             let top = t.contentOffset.y + t.contentInset.top
             if forward {
                 guard let next = t.lines().first(where: { $0.minY >= top - 1 && $0.maxY > top + pageHeight }) else { return }
-                if let path = t.indexPathForRow(at: CGPoint(x: t.bounds.midX, y: max(top + 1, 1))) {
-                    trail.append((path.row, top - t.rectForRow(at: path).minY))
-                }
-                slide(forward: true)
+                if let here = spot(top) { trail.append(here) }
                 // A line taller than the screen would otherwise start every page.
-                t.contentOffset.y = max(next.minY, top + 40) - t.contentInset.top
+                guard let start = spot(max(next.minY, top + 40)) else { return }
+                slide(forward: true)
+                pin(start.row) { _ in start.into }
             } else if let old = trail.popLast() {
                 slide(forward: false)
-                let path = IndexPath(row: old.row, section: 0)
-                for _ in 0..<4 {
-                    let y = t.rectForRow(at: path).minY + old.into - t.contentInset.top
-                    if abs(t.contentOffset.y - y) < 0.5 { break }
-                    t.contentOffset.y = y
-                    t.layoutIfNeeded()
-                }
+                pin(old.row) { _ in old.into }
             } else {
                 guard top > 1, let path = t.indexPathForRow(at: CGPoint(x: t.bounds.midX, y: top + 1)) else { return }
                 slide(forward: false)
@@ -180,8 +206,7 @@ struct TextReader: UIViewRepresentable {
                     if abs(new - now) < 0.5 { break }
                     now = new
                 }
-                let start = t.lines().first { $0.minY >= now - pageHeight - 0.5 }?.minY ?? 0
-                t.contentOffset.y = max(start, 0) - t.contentInset.top
+                if let first = spot(max(t.lines().first { $0.minY >= now - pageHeight - 0.5 }?.minY ?? 0, 0)) { pin(first.row) { _ in first.into } }
             }
             settle()
             parent.onPlace(place)
@@ -203,7 +228,7 @@ struct TextReader: UIViewRepresentable {
         private func remember() {
             guard let t = table else { return }
             // The reading line sits just under the top bar, the same spot restore() uses.
-            let y = max(t.contentOffset.y + t.contentInset.top, 1)
+            let y = max(t.contentOffset.y + t.contentInset.top + 0.5, 1)
             guard let path = t.indexPathForRow(at: CGPoint(x: t.bounds.midX, y: y)) else { return }
             let r = t.rectForRow(at: path)
             let frac = r.height > 0 ? Double((y - r.minY) / r.height) : 0

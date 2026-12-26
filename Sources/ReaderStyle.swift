@@ -14,9 +14,8 @@ struct ReaderStyle: Codable, Equatable {
     /// Tapping the sides turns the page. Optional, so older saved settings still load.
     var tapTurns: Bool?
     var turns: Bool { tapTurns ?? true }
-    /// Pages that turn sideways, or one long page that scrolls.
-    var flip: Bool?
-    var flips: Bool { flip ?? true }
+    /// Pages turn like a book's; there is no scrolling.
+    var flips: Bool { true }
     /// Leaves out the empty paper around the print.
     var trim: Bool?
     var trims: Bool { trim ?? false }
@@ -111,12 +110,7 @@ struct StyleSheet: View {
                     .frame(maxWidth: .infinity).padding(.vertical, 14)
                     .listRowBackground(Color(store.style.backColor))
             }
-            Section(L("Moving through the book", "التنقل في الكتاب")) {
-                Picker(L("Moving through the book", "التنقل في الكتاب"), selection: Binding(get: { store.style.flips }, set: { store.style.flip = $0 })) {
-                    Label(L("Turn pages", "قلب صفحات"), systemImage: "book.pages").tag(true)
-                    Label(L("Scroll", "نزول"), systemImage: "arrow.up.and.down").tag(false)
-                }
-                .pickerStyle(.segmented).labelStyle(.titleOnly)
+            Section(L("Turning pages", "قلب الصفحات")) {
                 Toggle(L("Tap the sides to turn", "المس الأطراف عشان تقلب"), isOn: Binding(get: { store.style.turns }, set: { store.style.tapTurns = $0 }))
             }
             if !textMode || preview {

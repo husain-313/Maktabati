@@ -169,12 +169,13 @@ struct PageReader: UIViewRepresentable {
         }
 
         private func turn(forward: Bool) {
-            guard let pdf = holder?.pdf, forward ? pdf.canGoToNextPage : pdf.canGoToPreviousPage else { return }
+            guard let v = holder, let pdf = holder?.pdf, forward ? pdf.canGoToNextPage : pdf.canGoToPreviousPage else { return }
             clear()
-            pdf.layer.add(PageSlide.make(forward: forward, arabic: arabic), forKey: "page")
+            let leaf = PageTurn(v, forward: forward, arabic: arabic)
             if forward { pdf.goToNextPage(nil) } else { pdf.goToPreviousPage(nil) }
             // Pages of one book are not always the same size.
-            holder?.fit()
+            v.fit()
+            leaf?.finish()
             parent.actions.turned()
         }
 

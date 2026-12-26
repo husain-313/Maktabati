@@ -402,8 +402,8 @@ struct ReaderView: View {
             print("SECONDS", Int(Date().timeIntervalSince(began)))
             if !blocks.isEmpty { swap() }
             print("SCANNED", blocks.prefix(3).map(\.t), library.message ?? "")
-        case "page", "touchpage", "scrollpage", "flippage", "trimpage", "fliptrim": if mode == .text { swap() }
-        case "scrolltext", "fliptext": if mode == .page { swap() }
+        case "page", "touchpage", "flippage", "flipfreeze", "trimpage", "fliptrim": if mode == .text { swap() }
+        case "fliptext", "fliptextfreeze": if mode == .page { swap() }
         case "fliptextback":
             if mode == .page { swap() }
             go(Place(block: -1, frac: 0, page: 4), keep: false)

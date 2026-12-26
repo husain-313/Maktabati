@@ -249,14 +249,14 @@ struct TextReader: UIViewRepresentable {
                 if let here = spot(top) { trail.append(here) }
                 // A line taller than the screen would otherwise start every page.
                 guard let start = spot(max(next.minY, top + 40)) else { return }
-                slide(forward: true)
+                lift(forward: true)
                 pin(start.row) { _ in start.into }
             } else if let old = trail.popLast() {
-                slide(forward: false)
+                lift(forward: false)
                 pin(old.row) { _ in old.into }
             } else {
                 guard top > 1, let path = t.indexPathForRow(at: CGPoint(x: t.bounds.midX, y: top + 1)) else { return }
-                slide(forward: false)
+                lift(forward: false)
                 let into = top - t.rectForRow(at: path).minY
                 // Rows above get their real heights as they appear, which moves this page: look again until it holds still.
                 var now = top
@@ -270,13 +270,15 @@ struct TextReader: UIViewRepresentable {
                 if let first = spot(max(t.lines().first { $0.minY >= now - pageHeight - 0.5 }?.minY ?? 0, 0)) { pin(first.row) { _ in first.into } }
             }
             settle()
+            leaf?.finish()
+            leaf = nil
             parent.onPlace(place)
             parent.onTurn()
         }
 
-        private func slide(forward: Bool) {
-            guard let t = table else { return }
-            t.layer.add(PageSlide.make(forward: forward, arabic: arabic), forKey: "page")
+        private var leaf: PageTurn?
+        private func lift(forward: Bool) {
+            if let t = table { leaf = PageTurn(t, forward: forward, arabic: arabic) }
         }
         /// An Arabic book moves on from the left side, an English one from the right.
         private var arabic: Bool { parent.blocks[min(max(place.block, 0), parent.blocks.count - 1)].t.isArabic }
@@ -556,20 +558,6 @@ final class BlockCell: UITableViewCell, UITextViewDelegate {
     func textView(_ t: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
         // Our own "المعنى" and "ترجمة" replace the system's pair, so the words get saved.
         UIMenu(children: (menu?(range) ?? []) + suggestedActions.filter { ($0 as? UIMenu)?.identifier != .lookup })
-    }
-}
-
-/// The sideways move of a turned page.
-enum PageSlide {
-    static func make(forward: Bool, arabic: Bool) -> CATransition {
-        let t = CATransition()
-        t.duration = 0.28
-        t.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        if UIAccessibility.isReduceMotionEnabled { t.type = .fade } else {
-            t.type = .push
-            t.subtype = forward == arabic ? .fromLeft : .fromRight
-        }
-        return t
     }
 }
 

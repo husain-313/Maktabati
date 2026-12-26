@@ -42,7 +42,7 @@ struct MaktabatiApp: App {
         settings.look = dark ? .dark : .light
         UserDefaults.standard.set(name, forKey: "pose")
         styles.style.trim = name.contains("trim")
-        styles.style.flip = name.hasPrefix("flip") || name == "touchtext"
+        if name.contains("freeze") { PageTurn.freeze = 0.45 }
         library.read(seconds: 200)
         if let b = library.books.last { let s = library.addShelf("Novels"); library.addShelf("History"); library.update(b.id) { $0.shelf = s } }
         try? await Task.sleep(for: .milliseconds(800))

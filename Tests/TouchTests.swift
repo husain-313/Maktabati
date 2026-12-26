@@ -61,15 +61,23 @@ final class TouchTests: XCTestCase {
         XCTAssertGreaterThan(seen.last ?? 0, seen[0])
     }
 
-    func testScrollPages() { forward("scrollpage") { $0.swipeUp() } }
-    func testSlowScroll() {
-        forward("scrollpage") {
-            $0.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
-                .press(forDuration: 0.05, thenDragTo: $0.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)), withVelocity: .slow, thenHoldForDuration: 0.3)
+    func testTapPages() { forward("flippage") { $0.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap() } }
+    func testTapText() { forward("fliptext") { $0.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap() } }
+    /// Pictures of the sheet half way over, going on and going back.
+    func testSheet() {
+        for shot in ["flipfreeze", "fliptextfreeze"] {
+            let app = XCUIApplication()
+            app.launchArguments = ["-shot", shot]
+            app.launch()
+            XCTAssertTrue(item(app, "Bookmark").waitForExistence(timeout: 60))
+            sleep(5)
+            app.swipeRight(); sleep(1)
+            picture(app, shot + "-1-on")
+            app.swipeRight(); sleep(1)
+            app.swipeLeft(); sleep(1)
+            picture(app, shot + "-2-back")
         }
     }
-    func testTurnText() { forward("scrolltext") { $0.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap() } }
-
     // The samples are Arabic: the next page comes in from the left, so the finger goes right.
     func testFlipPages() { forward("flippage") { $0.swipeRight() } }
     func testFlipText() { forward("fliptext") { $0.swipeRight() } }
@@ -99,9 +107,7 @@ final class TouchTests: XCTestCase {
         XCTAssertEqual(heading(), began, accuracy: 1)
     }
 
-    func testPage() { highlight("touchpage", at: CGVector(dx: 0.7, dy: 0.2), drag: CGVector(dx: 0.4, dy: 0.225)) }
     func testFlipHighlight() { highlight("flippage", at: CGVector(dx: 0.6, dy: 0.45), drag: CGVector(dx: 0.4, dy: 0.5)) }
-    func testTrim() { highlight("trimpage", at: CGVector(dx: 0.7, dy: 0.2), drag: CGVector(dx: 0.4, dy: 0.23)) }
     func testFlipTrim() { highlight("fliptrim", at: CGVector(dx: 0.6, dy: 0.45), drag: CGVector(dx: 0.4, dy: 0.5)) }
 
     /// Two jumps through the contents, then back to where the reading was.

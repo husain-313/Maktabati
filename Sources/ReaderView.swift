@@ -38,6 +38,8 @@ struct ReaderView: View {
     @State private var tick = Date()
     @State private var question: Lookup?
     @State private var offerScan = false
+    @State private var noting: UUID?
+    @State private var noteText = ""
     @State private var translating = false
     @State private var toTranslate = ""
     /// Words before each paragraph, for the time left.
@@ -63,15 +65,17 @@ struct ReaderView: View {
                                onHighlight: { h in library.update(id) { $0.highlights.append(h) } },
                                onUnhighlight: { ids in library.update(id) { $0.highlights.removeAll { ids.contains($0.id) } } },
                                onMark: addMark,
-                               onMeaning: showMeaning, onTranslate: showTranslation, onAsk: { showQuestion($0, book) })
+                               onMeaning: showMeaning, onTranslate: showTranslation, onAsk: { showQuestion($0, book) },
+                               onNote: startNote, onTurn: hideBars)
                         .ignoresSafeArea(edges: .bottom)
                 } else {
                     PageReader(id: id, url: Library.file(book), style: style, highlights: book.highlights, jump: jump,
+                               arabic: book.title.isArabic || blocks.prefix(20).contains { $0.t.isArabic },
                                onPage: { moved(Place(block: -1, frac: 0, page: $0)) }, onTap: toggleBars,
                                actions: PageActions(
                                 highlight: { h in library.update(id) { $0.highlights.append(h) } },
                                 unhighlight: { ids in library.update(id) { $0.highlights.removeAll { ids.contains($0.id) } } },
-                                meaning: showMeaning, translate: showTranslation, ask: { showQuestion($0, book) }, mark: addMark, say: say))
+                                meaning: showMeaning, translate: showTranslation, ask: { showQuestion($0, book) }, mark: addMark, say: say, note: startNote, turned: hideBars))
                         .ignoresSafeArea(edges: .bottom)
                 }
             } else {
@@ -104,6 +108,14 @@ struct ReaderView: View {
         .sheet(item: $lookup) { DictionarySheet(text: $0.text).ignoresSafeArea().presentationDetents([.medium, .large]) }
         .translationPresentation(isPresented: $translating, text: toTranslate)
         .background { Color.clear.sheet(item: $question) { ShareSheet(text: $0.text).ignoresSafeArea().presentationDetents([.medium, .large]) } }
+        .alert(L("Note", "ملاحظة"), isPresented: Binding(get: { noting != nil }, set: { if !$0 { noting = nil } }), presenting: noting) { target in
+            TextField(L("Write a note", "اكتب ملاحظة"), text: $noteText, axis: .vertical)
+            Button(L("Save", "حفظ")) {
+                let note = noteText
+                library.update(id) { b in if let i = b.highlights.firstIndex(where: { $0.id == target }) { b.highlights[i].note = note } }
+            }
+            Button(L("Cancel", "إلغاء"), role: .cancel) {}
+        } message: { target in Text(String((book?.highlights.first { $0.id == target }?.text ?? "").prefix(120))) }
         .task { await open() }
         .onChange(of: book?.hasText) { _, now in
             guard now == true, loaded, blocks.isEmpty else { return }
@@ -254,6 +266,8 @@ struct ReaderView: View {
         toTranslate = p.text
         translating = true
     }
+    private func startNote(_ h: Highlight) { noteText = h.note ?? ""; noting = h.id }
+    private func hideBars() { if bars, shot.isEmpty { bars = false } }
     private func showQuestion(_ p: Picked, _ book: Book) { question = Lookup(text: ask(p, book)) }
 
     private func open() async {
@@ -375,8 +389,8 @@ struct ReaderView: View {
             print("SECONDS", Int(Date().timeIntervalSince(began)))
             if !blocks.isEmpty { swap() }
             print("SCANNED", blocks.prefix(3).map(\.t), library.message ?? "")
-        case "page", "touchpage", "scrollpage": if mode == .text { swap() }
-        case "scrolltext": if mode == .page { swap() }
+        case "page", "touchpage", "scrollpage", "flippage": if mode == .text { swap() }
+        case "scrolltext", "fliptext": if mode == .page { swap() }
         case "style": panel = .style
         case "search": panel = .search
         case "marks": panel = .marks

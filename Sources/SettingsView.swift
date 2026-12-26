@@ -6,6 +6,8 @@ struct SettingsView: View {
     @EnvironmentObject var library: Library
     @EnvironmentObject var updater: Updater
     @State private var size: String?
+    @State private var backup: Updater.SharedFile?
+    @State private var restoring = false
 
 
     private var custom: Binding<Color> {
@@ -74,6 +76,17 @@ struct SettingsView: View {
                     Text(L("Downloads the new version, then hands it to your signing app. Install it over this one to keep your books.",
                            "يحمل النسخة الجديدة ويعطيها لتطبيق التوقيع. ركبها فوق هذي عشان تبقى كتبك."))
                 }
+                Section {
+                    Button(L("Save a backup", "احفظ نسخة احتياطية"), systemImage: "square.and.arrow.up") {
+                        Task { if let file = await library.makeBackup() { backup = Updater.SharedFile(url: file) } }
+                    }
+                    Button(L("Restore a backup", "رجّع نسخة احتياطية"), systemImage: "arrow.counterclockwise") { restoring = true }
+                    if let busy = library.busy { HStack(spacing: 10) { ProgressView(); Text(busy) }.foregroundStyle(.secondary) }
+                } header: { Text(L("Backup", "النسخة الاحتياطية")) } footer: {
+                    Text(L("One file with your books, highlights, notes, words and categories. Keep it in iCloud Drive or on a computer. Restoring adds to what you have and deletes nothing.",
+                           "ملف واحد فيه كتبك وتظليلك وملاحظاتك وكلماتك وتصنيفاتك. احفظه في iCloud Drive أو الكمبيوتر. إرجاعه يضيف على اللي عندك وما يحذف شي."))
+                }
+                .disabled(library.busy != nil)
                 Section(L("Storage", "التخزين")) {
                     LabeledContent(L("Books", "الكتب"), value: "\(library.books.count)")
                     LabeledContent(L("Space used", "المساحة"), value: size ?? "…")
@@ -83,6 +96,16 @@ struct SettingsView: View {
         }
         .sheet(isPresented: $updater.askKey) { UpdateKeySheet().inAppLanguage() }
         .sheet(item: $updater.file) { FileShareSheet(url: $0.url).ignoresSafeArea().presentationDetents([.medium, .large]) }
+        .sheet(item: $backup) {
+            FileShareSheet(url: $0.url).ignoresSafeArea().presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $restoring) {
+            FilePicker(types: [.data], many: false) { urls in
+                restoring = false
+                if let file = urls.first { Task { await library.restoreBackup(file) } }
+            }
+            .ignoresSafeArea()
+        }
         .task(id: library.books.count) {
             let bytes = await Task.detached { () -> Int64 in
                 let all = FileManager.default.enumerator(at: Library.root, includingPropertiesForKeys: [.fileSizeKey])
@@ -97,7 +120,10 @@ struct SettingsView: View {
 
 struct NewsView: View {
     private var news: [(String, [String])] {
-        [("2.6", [L("Fixed pages jumping back while scrolling", "تصليح رجوع الصفحة لما تنزل")]),
+        [("2.7", [L("Turn pages sideways, or scroll: your choice", "قلب الصفحات يمين ويسار، أو نزول، على راحتك"),
+                  L("Backup and restore", "نسخة احتياطية وإرجاعها"),
+                  L("Tap a highlight to write a note on it", "المس التظليل واكتب عليه ملاحظة")]),
+         ("2.6", [L("Fixed pages jumping back while scrolling", "تصليح رجوع الصفحة لما تنزل")]),
          ("2.5", [L("Select and highlight on the PDF page itself", "تحديد وتظليل على صفحة الـPDF نفسها"),
                   L("One tap to highlight", "التظليل بضغطة وحدة")]),
          ("2.4", [L("Screens keep the right direction after changing the language", "اتجاه الشاشات مضبوط بعد تغيير اللغة")]),

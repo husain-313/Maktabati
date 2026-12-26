@@ -101,6 +101,17 @@ final class Library: ObservableObject {
         try? FileManager.default.removeItem(at: Self.folder(id))
     }
 
+    // MARK: Restoring a backup
+
+    func put(_ b: Book) { books.append(b); save() }
+    func take(words old: [Word], days oldDays: [String: Int], shelves oldShelves: [String]) {
+        words += old.filter { w in !words.contains { $0.text == w.text } }
+        saveWords()
+        days.merge(oldDays) { max($0, $1) }
+        UserDefaults.standard.set(days, forKey: "days")
+        oldShelves.forEach { addShelf($0) }
+    }
+
     // MARK: Categories
 
     /// The two fixed shelves of the first versions become ordinary categories.

@@ -70,6 +70,27 @@ final class TouchTests: XCTestCase {
     }
     func testTurnText() { forward("scrolltext") { $0.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap() } }
 
+    // The samples are Arabic: the next page comes in from the left, so the finger goes right.
+    func testFlipPages() { forward("flippage") { $0.swipeRight() } }
+    func testFlipText() { forward("fliptext") { $0.swipeRight() } }
+    func testFlipTextBack() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-shot", "fliptext"]
+        app.launch()
+        XCTAssertTrue(item(app, "Bookmark").waitForExistence(timeout: 60))
+        sleep(5)
+        let first = page(app)
+        for _ in 0..<4 { app.swipeRight(); sleep(1) }
+        picture(app, "flip-forward")
+        let far = page(app)
+        for _ in 0..<4 { app.swipeLeft(); sleep(1) }
+        picture(app, "flip-back")
+        print("PAGES", first, far, page(app))
+        XCTAssertGreaterThan(far, first)
+        XCTAssertEqual(page(app), first)
+    }
+
     func testPage() { highlight("touchpage", at: CGVector(dx: 0.7, dy: 0.2), drag: CGVector(dx: 0.4, dy: 0.225)) }
+    func testFlipHighlight() { highlight("flippage", at: CGVector(dx: 0.6, dy: 0.45), drag: CGVector(dx: 0.4, dy: 0.5)) }
     func testText() { highlight("touchtext", at: CGVector(dx: 0.7, dy: 0.32), drag: nil) }
 }

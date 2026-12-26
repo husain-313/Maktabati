@@ -41,6 +41,7 @@ struct MaktabatiApp: App {
         if dark { name.removeLast(5) }
         settings.look = dark ? .dark : .light
         UserDefaults.standard.set(name, forKey: "pose")
+        styles.style.flip = name.hasPrefix("flip") || name == "touchtext"
         library.read(seconds: 200)
         if let b = library.books.last { let s = library.addShelf("Novels"); library.addShelf("History"); library.update(b.id) { $0.shelf = s } }
         try? await Task.sleep(for: .milliseconds(800))
@@ -51,6 +52,18 @@ struct MaktabatiApp: App {
         case "notebook": router.tab = .notebook
         case "words": router.tab = .words
         case "picker", "shelves": break
+        case "backup":
+            // Out to a file, everything deleted, and back again.
+            library.update(library.books[0].id) { $0.highlights.append(Highlight(block: 0, start: 0, length: 3, text: "abc", color: 0, page: 1)) }
+            func state() -> String { library.books.map { b in "\(b.title):\(b.highlights.count):\((try? Data(contentsOf: Library.file(b)))?.count ?? -1)" }.sorted().joined(separator: "|") }
+            let before = state()
+            let file = await library.makeBackup()
+            print("BACKUP", file?.lastPathComponent ?? "none", library.message ?? "")
+            library.books.map(\.id).forEach(library.delete)
+            print("EMPTY", library.books.count)
+            if let file { await library.restoreBackup(file) }
+            print("RESTORED", before == state(), state(), library.message ?? "")
+            router.tab = .settings
         default:
             settings.list = false
             let kind: BookKind = ["novel", "search", "meaning", "touchtext"].contains(name) ? .epub : .pdf

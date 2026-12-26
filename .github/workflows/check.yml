@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shots: ${{ fromJSON(inputs.only && format('["{0}"]', inputs.only) || '["text library library-dark list notebook shelves", "page page-dark style settings settings-dark", "novel meaning words ar-library ar-settings scan picker"]') }}
+        shots: ${{ fromJSON(inputs.only && format('["{0}"]', inputs.only) || '["text library library-dark list notebook shelves", "page page-dark style settings settings-dark backup", "novel meaning words ar-library ar-settings scan picker"]') }}
     steps:
       - uses: actions/checkout@v4
       - name: Build

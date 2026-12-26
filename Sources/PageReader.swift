@@ -10,6 +10,8 @@ struct PageActions {
     var ask: (Picked) -> Void
     var mark: (Place) -> Void
     var say: (String) -> Void
+    var note: (Highlight) -> Void
+    var turned: () -> Void
 }
 
 /// The book's own pages, tinted to the chosen background. Words are picked and highlighted on the page itself:
@@ -20,6 +22,8 @@ struct PageReader: UIViewRepresentable {
     let style: ReaderStyle
     let highlights: [Highlight]
     let jump: Jump
+    /// Which way the book runs, as far as its title and text tell.
+    let arabic: Bool
     var onPage: (Int) -> Void
     var onTap: () -> Void
     var actions: PageActions
@@ -32,6 +36,7 @@ struct PageReader: UIViewRepresentable {
         c.holder = v
         c.words = PageWords(id: id, url: url)
         v.pdf.document = PDFDocument(url: url)
+        v.flips = style.flips
         v.ready = { [weak c] in c?.go() }
         c.attach()
         return v
@@ -44,7 +49,7 @@ struct PageReader: UIViewRepresentable {
         // Touching PDFView's settings makes it lay itself out again and lose its place, so only when they change.
         if old.style != style || !c.drawn { v.tint(style) }
         if old.highlights != highlights || old.style.isDark != style.isDark || !c.drawn { c.drawHighlights() }
-        if c.jumpID != jump.id { c.go() }
+        if v.flips != style.flips { v.flips = style.flips; v.fit(); c.go() } else if c.jumpID != jump.id { c.go() }
     }
 
     static func dismantleUIView(_ v: PageHolder, coordinator: Coordinator) { coordinator.clear() }
@@ -84,6 +89,12 @@ struct PageReader: UIViewRepresentable {
             drag.maximumNumberOfTouches = 1
             drag.delegate = self
             [tap, hold, drag].forEach(v.addGestureRecognizer)
+            for way in [UISwipeGestureRecognizer.Direction.left, .right] {
+                let swipe = UISwipeGestureRecognizer(target: self, action: #selector(swiped(_:)))
+                swipe.direction = way
+                swipe.delegate = self
+                v.addGestureRecognizer(swipe)
+            }
             v.scroll?.panGestureRecognizer.require(toFail: drag)
             v.addInteraction(menu)
             NotificationCenter.default.addObserver(self, selector: #selector(changed), name: .PDFViewPageChanged, object: v.pdf)
@@ -121,6 +132,24 @@ struct PageReader: UIViewRepresentable {
                 guard let self, self.current == page else { return }
                 _ = await self.words?.page(page)
             }
+        }
+
+        // MARK: Turning pages
+
+        private var arabic: Bool { parent.arabic || (words?.ready(current) ?? []).prefix(12).contains { $0.t.isArabic } }
+
+        @objc func swiped(_ g: UISwipeGestureRecognizer) {
+            // A page that is zoomed in moves under the finger instead.
+            guard let v = holder, v.flips, selection == nil, v.pdf.scaleFactor < v.pdf.minScaleFactor * 1.05 else { return }
+            turn(forward: (g.direction == .right) == arabic)
+        }
+
+        private func turn(forward: Bool) {
+            guard let pdf = holder?.pdf, forward ? pdf.canGoToNextPage : pdf.canGoToPreviousPage else { return }
+            clear()
+            pdf.layer.add(PageSlide.make(forward: forward, arabic: arabic), forKey: "page")
+            if forward { pdf.goToNextPage(nil) } else { pdf.goToPreviousPage(nil) }
+            parent.actions.turned()
         }
 
         // MARK: Picking words
@@ -205,6 +234,12 @@ struct PageReader: UIViewRepresentable {
             for w in s.words[min(s.a, s.b)...max(s.a, s.b)] {
                 if w.line == line { out[out.count - 1] = out[out.count - 1].union(w.box) } else { out.append(w.box); line = w.line }
             }
+            // Lines printed close together share the space between them, so colours don't pile up.
+            for i in out.indices.dropFirst() where out[i].maxY > out[i - 1].minY && out[i].midY < out[i - 1].midY {
+                let middle = (out[i].maxY + out[i - 1].minY) / 2
+                out[i].size.height = middle - out[i].minY
+                out[i - 1] = CGRect(x: out[i - 1].minX, y: middle, width: out[i - 1].width, height: out[i - 1].maxY - middle)
+            }
             return out
         }
 
@@ -268,6 +303,8 @@ struct PageReader: UIViewRepresentable {
                 menu.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: g.location(in: v)))
                 return
             }
+            let x = g.location(in: v).x / max(v.bounds.width, 1)
+            if v.flips, parent.style.turns, x < 0.2 || x > 0.8 { return turn(forward: (x < 0.5) == arabic) }
             parent.onTap()
         }
 
@@ -287,33 +324,25 @@ struct PageReader: UIViewRepresentable {
         func editMenuInteraction(_ i: UIEditMenuInteraction, menuFor c: UIEditMenuConfiguration, suggestedActions: [UIMenuElement]) -> UIMenu? {
             let act = parent.actions
             if let h = touched {
-                let copy = UIAction(title: L("Copy", "نسخ")) { _ in UIPasteboard.general.string = h.text }
-                let remove = UIAction(title: L("Remove highlight", "شيل التظليل"), attributes: .destructive) { [weak self] _ in act.unhighlight([h.id]); self?.touched = nil }
-                let colors = HighlightColor.names.enumerated().map { n, name in
-                    UIAction(title: name) { [weak self] _ in
-                        var new = h
-                        new.id = UUID()
-                        new.color = n
-                        HighlightColor.last = n
-                        act.unhighlight([h.id])
-                        act.highlight(new)
-                        self?.touched = nil
-                    }
-                }
-                return UIMenu(children: [remove, UIMenu(title: L("Colour", "اللون"), children: colors), copy])
+                return HighlightMenu.make(h, note: { [weak self] in self?.touched = nil; act.note(h) },
+                                          remove: { [weak self] in self?.touched = nil; act.unhighlight([h.id]) },
+                                          recolor: { [weak self] new in self?.touched = nil; act.unhighlight([h.id]); act.highlight(new) })
             }
             guard let s = selection else { return nil }
             let low = min(s.a, s.b), high = max(s.a, s.b)
             let text = s.words[low...high].map(\.t).joined(separator: " ")
             let near = s.words.filter { $0.line >= s.words[low].line - 1 && $0.line <= s.words[high].line + 1 }.map(\.t).joined(separator: " ")
             let rects = boxes(s)
-            func highlight(_ n: Int) {
+            func highlight(_ n: Int, note: Bool = false) {
                 HighlightColor.last = n
-                act.highlight(Highlight(block: -1, start: low, length: high - low + 1, text: text, color: n, page: s.page, rects: rects))
+                let new = Highlight(block: -1, start: low, length: high - low + 1, text: text, color: n, page: s.page, rects: rects)
+                act.highlight(new)
                 clear()
+                if note { act.note(new) }
             }
             let colors = HighlightColor.names.enumerated().map { n, name in UIAction(title: name) { _ in highlight(n) } }
-            var out: [UIMenuElement] = [UIAction(title: L("Highlight", "تظليل")) { _ in highlight(HighlightColor.last) }]
+            var out: [UIMenuElement] = [UIAction(title: L("Highlight", "تظليل")) { _ in highlight(HighlightColor.last) },
+                                        UIAction(title: L("Note", "ملاحظة")) { _ in highlight(HighlightColor.last, note: true) }]
             if let picked = Picked(text: text, sentence: near) {
                 if picked.isWord { out.append(UIAction(title: L("Meaning", "المعنى")) { [weak self] _ in self?.clear(); act.meaning(picked) }) }
                 out.append(UIAction(title: L("Translate", "ترجمة")) { [weak self] _ in self?.clear(); act.translate(picked) })
@@ -335,10 +364,16 @@ struct PageReader: UIViewRepresentable {
             for h in parent.highlights {
                 guard let rects = h.rects, let page = doc.page(at: h.page - 1) else { continue }
                 for r in rects {
-                    let a = PDFAnnotation(bounds: page.area(of: r).insetBy(dx: -1.5, dy: -1), forType: .highlight, withProperties: nil)
+                    let a = PDFAnnotation(bounds: page.area(of: r).insetBy(dx: -1.5, dy: 0), forType: .highlight, withProperties: nil)
                     a.color = HighlightColor.onPage(h.color, dark: parent.style.isDark)
                     page.addAnnotation(a)
                     annotations.append((page, a))
+                    if !(h.note ?? "").isEmpty {
+                        let line = PDFAnnotation(bounds: a.bounds, forType: .underline, withProperties: nil)
+                        line.color = parent.style.isDark ? .white : UIColor(red: 0.75, green: 0.35, blue: 0.1, alpha: 1)
+                        page.addAnnotation(line)
+                        annotations.append((page, line))
+                    }
                 }
             }
         }
@@ -421,6 +456,9 @@ final class PageHolder: UIView {
     private let filter = UIView()
     private var last = CGSize.zero
     var ready: (() -> Void)?
+    var flips = false {
+        didSet { if flips != oldValue || pdf.displayMode == .twoUp { pdf.displayMode = flips ? .singlePage : .singlePageContinuous } }
+    }
     var scroll: UIScrollView? { pdf.subviews.compactMap { $0 as? UIScrollView }.first }
 
     override init(frame: CGRect) {
@@ -469,12 +507,17 @@ final class PageHolder: UIView {
         marker.frame = bounds
         guard bounds.width != last.width, bounds.width > 0 else { return }
         last = bounds.size
+        fit()
+        guard pdf.scaleFactorForSizeToFit > 0 else { last = .zero; return }
+        ready?()
+    }
+
+    func fit() {
         pdf.layoutDocumentView()
         let fit = pdf.scaleFactorForSizeToFit
-        guard fit > 0 else { last = .zero; return }
+        guard fit > 0 else { return }
         pdf.minScaleFactor = fit
         pdf.maxScaleFactor = max(fit * 5, 1)
         pdf.scaleFactor = fit
-        ready?()
     }
 }

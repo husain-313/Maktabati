@@ -14,6 +14,9 @@ struct ReaderStyle: Codable, Equatable {
     /// Tapping the sides turns the page. Optional, so older saved settings still load.
     var tapTurns: Bool?
     var turns: Bool { tapTurns ?? true }
+    /// Pages that turn sideways, or one long page that scrolls.
+    var flip: Bool?
+    var flips: Bool { flip ?? true }
 
     struct Theme: Identifiable { let name, back, ink: String; var id: String { back } }
     static var themes: [Theme] { [
@@ -105,6 +108,14 @@ struct StyleSheet: View {
                     .frame(maxWidth: .infinity).padding(.vertical, 14)
                     .listRowBackground(Color(store.style.backColor))
             }
+            Section(L("Moving through the book", "التنقل في الكتاب")) {
+                Picker(L("Moving through the book", "التنقل في الكتاب"), selection: Binding(get: { store.style.flips }, set: { store.style.flip = $0 })) {
+                    Label(L("Turn pages", "قلب صفحات"), systemImage: "book.pages").tag(true)
+                    Label(L("Scroll", "نزول"), systemImage: "arrow.up.and.down").tag(false)
+                }
+                .pickerStyle(.segmented).labelStyle(.titleOnly)
+                Toggle(L("Tap the sides to turn", "المس الأطراف عشان تقلب"), isOn: Binding(get: { store.style.turns }, set: { store.style.tapTurns = $0 }))
+            }
             Section(L("Brightness", "الإضاءة")) {
                 HStack {
                     Image(systemName: "sun.min").accessibilityHidden(true)
@@ -156,9 +167,6 @@ struct StyleSheet: View {
                     Toggle(L("Bold", "خط عريض"), isOn: $store.style.bold)
                     Toggle(L("Justify lines", "ضبط أطراف الأسطر"), isOn: $store.style.justify)
                 }
-                Section {
-                    Toggle(L("Tap to turn pages", "قلب الصفحة بلمسة"), isOn: Binding(get: { store.style.turns }, set: { store.style.tapTurns = $0 }))
-                } footer: { Text(L("Tap a side to turn the page, and the middle to show the buttons.", "المس طرف الشاشة للصفحة الثانية، والوسط يطلع الأزرار.")) }
             }
         }
     }

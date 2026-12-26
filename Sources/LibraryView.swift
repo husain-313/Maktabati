@@ -164,7 +164,7 @@ struct LibraryView: View {
             HStack(spacing: 14) {
                 Cover(book: b).frame(width: 62)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("كمّل قراءة").font(.subheadline.weight(.semibold)).foregroundStyle(Color.accentColor)
+                    Text("كمّل قراءة").font(.subheadline.weight(.semibold)).foregroundStyle(.tint)
                     Text(b.title).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
                     ProgressView(value: min(max(b.progress, 0), 1))
                     Text(spot(b)).font(.caption).foregroundStyle(.secondary).monospacedDigit()

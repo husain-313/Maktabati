@@ -22,7 +22,7 @@ struct Mark: Codable, Identifiable, Sendable {
     var date = Date()
 }
 
-struct Highlight: Codable, Identifiable, Sendable {
+struct Highlight: Codable, Identifiable, Sendable, Equatable {
     var id = UUID()
     var block: Int
     var start: Int
@@ -33,6 +33,8 @@ struct Highlight: Codable, Identifiable, Sendable {
     var date = Date()
     /// Optional, so books saved by 1.0 and 1.1 still open.
     var note: String?
+    /// Where it is on the page itself (0 to 1, from the bottom left). Those made on the text have none.
+    var rects: [CGRect]?
     var range: NSRange { NSRange(location: start, length: length) }
 }
 

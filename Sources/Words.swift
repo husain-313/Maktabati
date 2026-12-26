@@ -16,13 +16,23 @@ struct Picked {
     var text: String
     var sentence: String
 
+    /// Dictionaries list words without tashkeel or the punctuation around them.
+    private static func plain(_ s: String) -> String {
+        var v = String.UnicodeScalarView()
+        for u in s.unicodeScalars where !(0x064B...0x0652).contains(u.value) && u.value != 0x0640 { v.append(u) }
+        return String(v).trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters).union(.symbols))
+    }
+
+    init?(text: String, sentence: String) {
+        self.text = Self.plain(text)
+        self.sentence = sentence
+        if self.text.isEmpty { return nil }
+    }
+
     init?(_ range: NSRange, in block: String) {
         let ns = block as NSString
         guard range.length > 0, NSMaxRange(range) <= ns.length else { return nil }
-        // Dictionaries list words without tashkeel or the punctuation around them.
-        var plain = String.UnicodeScalarView()
-        for u in ns.substring(with: range).unicodeScalars where !(0x064B...0x0652).contains(u.value) && u.value != 0x0640 { plain.append(u) }
-        text = String(plain).trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters).union(.symbols))
+        text = Self.plain(ns.substring(with: range))
         guard !text.isEmpty else { return nil }
 
         let ends = CharacterSet(charactersIn: ".!?؟\n")

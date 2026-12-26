@@ -15,7 +15,7 @@ struct MarksSheet: View {
     var body: some View {
         let book = library.book(id)
         let marks = book?.marks ?? []
-        let highlights = (book?.highlights ?? []).sorted { ($0.block, $0.start) < ($1.block, $1.start) }
+        let highlights = (book?.highlights ?? []).sorted { ($0.page, $0.block, $0.start) < ($1.page, $1.block, $1.start) }
         NavigationStack {
             List {
                 if tab == 0 {

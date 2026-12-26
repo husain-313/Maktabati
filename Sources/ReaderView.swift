@@ -63,20 +63,15 @@ struct ReaderView: View {
                                onHighlight: { h in library.update(id) { $0.highlights.append(h) } },
                                onUnhighlight: { ids in library.update(id) { $0.highlights.removeAll { ids.contains($0.id) } } },
                                onMark: addMark,
-                               onMeaning: { p in library.keep(p, from: book.title); lookup = Lookup(text: p.text) },
-                               onTranslate: { p in
-                                   if p.isWord { library.keep(p, from: book.title) }
-                                   toTranslate = p.text
-                                   translating = true
-                               },
-                               onAsk: { p in question = Lookup(text: ask(p, book)) })
-                        .sheet(item: $question) { ShareSheet(text: $0.text).ignoresSafeArea().presentationDetents([.medium, .large]) }
-                        .sheet(item: $lookup) { DictionarySheet(text: $0.text).ignoresSafeArea().presentationDetents([.medium, .large]) }
-                        .translationPresentation(isPresented: $translating, text: toTranslate)
+                               onMeaning: showMeaning, onTranslate: showTranslation, onAsk: { showQuestion($0, book) })
                         .ignoresSafeArea(edges: .bottom)
                 } else {
-                    PageReader(url: Library.file(book), style: style, jump: jump,
-                               onPage: { moved(Place(block: -1, frac: 0, page: $0)) }, onTap: toggleBars, onHold: held)
+                    PageReader(id: id, url: Library.file(book), style: style, highlights: book.highlights, jump: jump,
+                               onPage: { moved(Place(block: -1, frac: 0, page: $0)) }, onTap: toggleBars,
+                               actions: PageActions(
+                                highlight: { h in library.update(id) { $0.highlights.append(h) } },
+                                unhighlight: { ids in library.update(id) { $0.highlights.removeAll { ids.contains($0.id) } } },
+                                meaning: showMeaning, translate: showTranslation, ask: { showQuestion($0, book) }, mark: addMark, say: say))
                         .ignoresSafeArea(edges: .bottom)
                 }
             } else {
@@ -106,20 +101,23 @@ struct ReaderView: View {
         .animation(.easeOut(duration: 0.18), value: toast)
         .statusBarHidden(!bars)
         .persistentSystemOverlays(bars ? .automatic : .hidden)
+        .sheet(item: $lookup) { DictionarySheet(text: $0.text).ignoresSafeArea().presentationDetents([.medium, .large]) }
+        .translationPresentation(isPresented: $translating, text: toTranslate)
+        .background { Color.clear.sheet(item: $question) { ShareSheet(text: $0.text).ignoresSafeArea().presentationDetents([.medium, .large]) } }
         .task { await open() }
         .onChange(of: book?.hasText) { _, now in
             guard now == true, loaded, blocks.isEmpty else { return }
             Task {
                 await loadText()
-                say(L("Text is ready. Press and hold to select.", "النص جاهز. اضغط ضغطة طويلة عشان تحدد."))
+                say(L("Text is ready: you can search and change the font", "النص جاهز، تقدر تبحث وتغير الخط"))
             }
         }
         .confirmationDialog(L("These pages are pictures", "هالصفحات صور"), isPresented: $offerScan, titleVisibility: .visible) {
             Button(L("Read the text", "اقرأ النص")) { Task { await library.scanText(id) } }
             Button(L("Cancel", "إلغاء"), role: .cancel) {}
         } message: {
-            Text(L("The app can read the words off them, so you can select, highlight, search and look words up. It works offline. Keep the app open; you can go on reading.",
-                   "التطبيق يقدر يقرأ الكلام منها، وبعدها تحدد وتظلل وتبحث وتشوف المعاني. يشتغل بدون نت. خل التطبيق مفتوح، وتقدر تكمل قراءة."))
+            Text(L("You can already select and highlight on the page. Reading the whole book adds search, and a text view with your own font. It works offline. Keep the app open; you can go on reading.",
+                   "تقدر تحدد وتظلل على الصفحة من الحين. قراءة الكتاب كامل تضيف البحث، وعرض النص بالخط اللي تبيه. يشتغل بدون نت. خل التطبيق مفتوح، وتقدر تكمل قراءة."))
         }
         .onAppear { screen = UIScreen.main.brightness; light(); UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { unlight(); UIApplication.shared.isIdleTimerDisabled = false }
@@ -172,7 +170,7 @@ struct ReaderView: View {
             HStack(spacing: 4) {
                 icon("textformat.size", L("Reading page", "شكل القراءة")) { panel = .style }
                 if book?.kind == .pdf, book?.hasText == false {
-                    icon("text.viewfinder", L("Read the text", "اقرأ النص")) { held() }
+                    icon("text.viewfinder", L("Read the text", "اقرأ النص")) { if library.scan == nil { offerScan = true } }
                 }
                 if book?.kind == .pdf, book?.hasText == true, !blocks.isEmpty {
                     icon(mode == .text ? "doc.richtext" : "text.alignright", mode == .text ? L("Original page", "الصفحة الأصلية") : L("Text", "النص")) { swap() }
@@ -247,18 +245,16 @@ struct ReaderView: View {
         headings = all.indices.filter { all[$0].h }
     }
 
-    /// Press and hold on a page picture.
-    private func held() {
-        if !blocks.isEmpty {
-            swap()
-            say(L("Now press and hold a word", "الحين اضغط ضغطة طويلة على الكلمة"))
-        } else if let scan = library.scan {
-            say(scan.id == id ? L("Reading the text: \(scan.done) of \(scan.total)", "أقرأ النص: \(scan.done) من \(scan.total)")
-                              : L("Another book is being read. Wait for it to finish.", "أقرأ نص كتاب ثاني، انتظره يخلص."))
-        } else {
-            offerScan = true
-        }
+    private func showMeaning(_ p: Picked) {
+        library.keep(p, from: book?.title ?? "")
+        lookup = Lookup(text: p.text)
     }
+    private func showTranslation(_ p: Picked) {
+        if p.isWord { library.keep(p, from: book?.title ?? "") }
+        toTranslate = p.text
+        translating = true
+    }
+    private func showQuestion(_ p: Picked, _ book: Book) { question = Lookup(text: ask(p, book)) }
 
     private func open() async {
         guard !loaded, let book else { return }

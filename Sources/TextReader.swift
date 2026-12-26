@@ -164,19 +164,19 @@ struct TextReader: UIViewRepresentable {
             let block = parent.blocks[i]
             let ns = block.t as NSString
             guard NSMaxRange(range) <= ns.length else { return [] }
-            let colors = [L("Yellow", "أصفر"), L("Green", "أخضر"), L("Pink", "وردي")].enumerated().map { n, name in
-                UIAction(title: name) { [weak self] _ in
-                    self?.parent.onHighlight(Highlight(block: i, start: range.location, length: range.length,
-                                                       text: ns.substring(with: range), color: n, page: block.p))
-                }
+            func highlight(_ n: Int) {
+                HighlightColor.last = n
+                parent.onHighlight(Highlight(block: i, start: range.location, length: range.length, text: ns.substring(with: range), color: n, page: block.p))
+                table?.visibleCells.forEach { _ = ($0 as? BlockCell)?.deselect() }
             }
-            var out: [UIMenuElement] = []
+            let colors = HighlightColor.names.enumerated().map { n, name in UIAction(title: name) { _ in highlight(n) } }
+            var out: [UIMenuElement] = [UIAction(title: L("Highlight", "تظليل")) { _ in highlight(HighlightColor.last) }]
             if let picked = Picked(range, in: block.t) {
                 if picked.isWord { out.append(UIAction(title: L("Meaning", "المعنى")) { [weak self] _ in self?.parent.onMeaning(picked) }) }
                 out.append(UIAction(title: L("Translate", "ترجمة")) { [weak self] _ in self?.parent.onTranslate(picked) })
                 out.append(UIAction(title: L("Ask Claude", "اسأل كلود")) { [weak self] _ in self?.parent.onAsk(picked) })
             }
-            out.append(UIMenu(title: L("Highlight", "تظليل"), children: colors))
+            out.append(UIMenu(title: L("Colour", "اللون"), children: colors))
             let touched = (marks[i] ?? []).filter { NSIntersectionRange($0.range, range).length > 0 }.map(\.id)
             if !touched.isEmpty {
                 out.append(UIAction(title: L("Remove highlight", "شيل التظليل")) { [weak self] _ in self?.parent.onUnhighlight(touched) })

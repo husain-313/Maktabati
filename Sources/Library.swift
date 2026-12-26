@@ -190,7 +190,7 @@ final class Library: ObservableObject {
             guard blocks.contains(where: { $0.p > 0 }) else { return false }
             return Self.write(blocks, id)
         }.value
-        if done { update(id) { $0.hasText = true; $0.mode = .text; $0.place.block = -1 } }
+        if done { update(id) { $0.hasText = true; $0.place.block = -1 } }
         return done
     }
 
@@ -248,7 +248,8 @@ final class Library: ObservableObject {
             book.pages = pdf.pageCount
             if let page = pdf.page(at: 0) { saveCover(page.thumbnail(of: CGSize(width: 420, height: 600), for: .cropBox), book.id) }
             blocks = pdfText(pdf)
-            if blocks.isEmpty { book.mode = .page }
+            // The book as it was printed. Its text is one tap away.
+            book.mode = .page
         }
         if !blocks.isEmpty {
             guard write(blocks, book.id) else { return nil }

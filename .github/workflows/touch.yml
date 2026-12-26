@@ -1,0 +1,32 @@
+name: Touch test
+on: workflow_dispatch
+jobs:
+  touch:
+    runs-on: macos-15
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [testPage, testText]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build, install and touch
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_*.app | grep -Evi 'beta|release_candidate|_rc' | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"; brew install xcodegen; xcodegen generate
+          ID=$(xcrun simctl list devices available | grep -E 'iPhone .*Pro Max' | tail -1 | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl boot "$ID" &
+          xcodebuild build-for-testing -project Maktabati.xcodeproj -scheme Maktabati -destination "id=$ID" -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -40; tail -20 build.log; exit 1; }
+          wait; xcrun simctl bootstatus "$ID" -b > /dev/null
+          xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/Maktabati.app
+          DATA=$(xcrun simctl get_app_container "$ID" com.personal.maktabati data)
+          mkdir -p "$DATA/Documents"; cp Samples/* "$DATA/Documents/"
+          xcodebuild test-without-building -project Maktabati.xcodeproj -scheme Maktabati -destination "id=$ID" -derivedDataPath build \
+            -only-testing:TouchTests/TouchTests/${{ matrix.test }} -resultBundlePath out.xcresult > test.log 2>&1; R=$?
+          grep -E "error:|Test Case|SCANNED" test.log | head -30
+          xcrun xcresulttool export attachments --path out.xcresult --output-path shots || true
+          exit $R
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "touch-${{ matrix.test }}", path: shots, retention-days: 2 }

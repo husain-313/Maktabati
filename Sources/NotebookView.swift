@@ -12,7 +12,7 @@ struct NotebookView: View {
         return q.isEmpty || TextParser.folded(s).contains(q)
     }
     private func highlights(_ b: Book) -> [Highlight] {
-        b.highlights.filter { has($0.text + " " + ($0.note ?? "")) }.sorted { ($0.block, $0.start) < ($1.block, $1.start) }
+        b.highlights.filter { has($0.text + " " + ($0.note ?? "")) }.sorted { ($0.page, $0.block, $0.start) < ($1.page, $1.block, $1.start) }
     }
     private func marks(_ b: Book) -> [Mark] { b.marks.filter { has($0.snippet + " " + $0.note) } }
     private var books: [Book] { library.books.filter { bookmarks ? !marks($0).isEmpty : !highlights($0).isEmpty } }

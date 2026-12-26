@@ -53,7 +53,7 @@ struct MaktabatiApp: App {
         case "picker", "shelves": break
         default:
             settings.list = false
-            let kind: BookKind = ["novel", "search", "meaning"].contains(name) ? .epub : .pdf
+            let kind: BookKind = ["novel", "search", "meaning", "touchtext"].contains(name) ? .epub : .pdf
             if let b = library.books.first(where: { $0.kind == kind && ($0.source == "Scan") == (name == "scan") }) { router.open(b.id) }
             return
         }

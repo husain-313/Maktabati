@@ -34,6 +34,7 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.pack.outputs.version }}
+          prerelease: true
           name: Maktabati ${{ steps.pack.outputs.version }}
           files: Maktabati.ipa
-          make_latest: true
+          make_latest: false

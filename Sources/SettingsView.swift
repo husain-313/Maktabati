@@ -82,7 +82,7 @@ struct SettingsView: View {
             }
             .navigationTitle(L("Settings", "الإعدادات"))
         }
-        .sheet(isPresented: $updater.askKey) { UpdateKeySheet() }
+        .sheet(isPresented: $updater.askKey) { UpdateKeySheet().inAppLanguage() }
         .sheet(item: $updater.file) { FileShareSheet(url: $0.url).ignoresSafeArea().presentationDetents([.medium, .large]) }
         .task(id: library.books.count) {
             let bytes = await Task.detached { () -> Int64 in
@@ -98,7 +98,8 @@ struct SettingsView: View {
 
 struct NewsView: View {
     private var news: [(String, [String])] {
-        [("2.3", [L("Update button that downloads the new version by itself", "زر تحديث يحمل النسخة الجديدة بروحه")]),
+        [("2.4", [L("Screens keep the right direction after changing the language", "اتجاه الشاشات مضبوط بعد تغيير اللغة")]),
+         ("2.3", [L("Update button that downloads the new version by itself", "زر تحديث يحمل النسخة الجديدة بروحه")]),
          ("2.2", [L("Your own categories, and one tap to add books", "تصنيفات من عندك، وإضافة الكتب بضغطة وحدة")]),
          ("2.1", [L("Read the text off scanned pages, to select and highlight it", "قراءة النص من الصفحات المصورة، عشان تحدد وتظلل")]),
          ("2.0", [L("New look, with tabs and a settings screen", "شكل جديد بتبويبات وشاشة إعدادات"),

@@ -92,6 +92,14 @@ extension UIColor {
     }
 }
 
+extension View {
+    /// Screens shown over others take their direction from the launch language, so each is told the chosen one.
+    func inAppLanguage() -> some View {
+        environment(\.layoutDirection, Lang.arabic ? .rightToLeft : .leftToRight)
+            .environment(\.locale, Locale(identifier: Lang.arabic ? "ar" : "en"))
+    }
+}
+
 /// Which tab is showing, and which book is open.
 @MainActor
 final class Router: ObservableObject {

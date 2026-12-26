@@ -76,7 +76,7 @@ struct RootView: View {
             WordsView().tabItem { Label(L("Words", "كلماتي"), systemImage: "character.book.closed") }.tag(Router.Tab.words)
             SettingsView().tabItem { Label(L("Settings", "الإعدادات"), systemImage: "gearshape") }.badge(updater.newer == nil ? 0 : 1).tag(Router.Tab.settings)
         }
-        .fullScreenCover(item: $router.opened) { ReaderView(id: $0.id, start: $0.place) }
+        .fullScreenCover(item: $router.opened) { ReaderView(id: $0.id, start: $0.place).inAppLanguage() }
         .alert(L("Notice", "تنبيه"), isPresented: Binding(get: { library.message != nil }, set: { if !$0 { library.message = nil } })) {
             Button(L("OK", "تمام")) {}
         } message: { Text(library.message ?? "") }

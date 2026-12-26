@@ -134,6 +134,7 @@ struct LibraryView: View {
             NavigationStack {
                 ShelvesView().toolbar { ToolbarItem(placement: .cancellationAction) { Button(L("Done", "تم")) { managing = false } } }
             }
+            .inAppLanguage()
         }
         .onChange(of: library.shelves) { _, now in if case .shelf(let s) = filter, !now.contains(s) { filter = .all } }
         .alert(L("New category", "تصنيف جديد"), isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } }), presenting: naming) { id in
@@ -141,7 +142,7 @@ struct LibraryView: View {
             Button(L("Save", "حفظ")) { if let s = library.addShelf(newShelf) { library.update(id) { $0.shelf = s } } }
             Button(L("Cancel", "إلغاء"), role: .cancel) {}
         }
-        .sheet(item: $editing) { EditSheet(book: $0) }
+        .sheet(item: $editing) { EditSheet(book: $0).inAppLanguage() }
         .alert(L("Delete this book?", "تحذف الكتاب؟"), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { b in
             Button(L("Delete", "احذف"), role: .destructive) { library.delete(b.id) }
             Button(L("Cancel", "إلغاء"), role: .cancel) {}

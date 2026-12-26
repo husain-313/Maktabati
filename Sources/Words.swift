@@ -97,7 +97,7 @@ struct WordsView: View {
                         .buttonStyle(.borderedProminent).controlSize(.large).padding(.bottom, 8)
                 }
             }
-            .sheet(isPresented: $reviewing) { ReviewSheet() }
+            .sheet(isPresented: $reviewing) { ReviewSheet().inAppLanguage() }
             .sheet(item: $lookup) { DictionarySheet(text: $0.text).ignoresSafeArea() }
         }
     }

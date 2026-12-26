@@ -138,6 +138,7 @@ struct ReaderView: View {
                     SearchSheet(blocks: blocks, start: shot == "search" ? "القراءة" : "") { go($0, flash: true) }
                 }
             }
+            .inAppLanguage()
         }
         .alert(L("Go to page", "روح لصفحة"), isPresented: $askPage) {
             TextField(L("Page number", "رقم الصفحة"), text: $typedPage).keyboardType(.numberPad)
@@ -372,9 +373,11 @@ struct ReaderView: View {
         case "resume": bars = false
         case "scan":
             print("LANGUAGES", PageScanner.languages())
+            let began = Date()
             await library.scanText(id)
-            try? await Task.sleep(for: .seconds(1))
-            swap()
+            for _ in 0..<170 where blocks.isEmpty { try? await Task.sleep(for: .seconds(0.5)) }
+            print("SECONDS", Int(Date().timeIntervalSince(began)))
+            if !blocks.isEmpty { swap() }
             print("SCANNED", blocks.prefix(3).map(\.t), library.message ?? "")
         case "page": if mode == .text { swap() }
         case "style": panel = .style

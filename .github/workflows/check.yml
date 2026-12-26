@@ -1,5 +1,8 @@
 name: Check in simulator
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      only: { description: "Only these pictures", required: false }
 jobs:
   check:
     runs-on: macos-15
@@ -7,10 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: a, shots: "text library library-dark list notebook shelves" }
-          - { name: b, shots: "page page-dark style settings settings-dark" }
-          - { name: c, shots: "novel meaning words ar-library ar-settings scan picker" }
+        shots: ${{ fromJSON(inputs.only && format('["{0}"]', inputs.only) || '["text library library-dark list notebook shelves", "page page-dark style settings settings-dark", "novel meaning words ar-library ar-settings scan picker"]') }}
     steps:
       - uses: actions/checkout@v4
       - name: Build
@@ -33,11 +33,11 @@ jobs:
             xcrun simctl launch --terminate-running-process --stdout="$PWD/shots/$S.log" "$ID" $B -shot $S
             # Wait for the app to say it is ready, then let the screen settle.
             W=SHOT
-            for _ in $(seq 40); do grep -q "$W" "shots/$S.log" 2>/dev/null && break; sleep 0.5; done
+            for _ in $(seq $([ $S = scan ] && echo 200 || echo 40)); do grep -q "$W" "shots/$S.log" 2>/dev/null && break; sleep 0.5; done
             sleep 2.5
             xcrun simctl io "$ID" screenshot "shots/$S.png"
           done
           cat shots/*.log
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "shots-${{ matrix.name }}", path: shots, retention-days: 2 }
+        with: { name: "shots-${{ strategy.job-index }}", path: shots, retention-days: 2 }

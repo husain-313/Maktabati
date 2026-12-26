@@ -143,5 +143,23 @@ final class TouchTests: XCTestCase {
         sleep(3)
         picture(app, "update")
     }
+    /// Highlighting in the text has to work every time, wherever the finger lands.
+    func testTextEveryTime() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-shot", "touchtext"]
+        app.launch()
+        XCTAssertTrue(item(app, "Bookmark").waitForExistence(timeout: 60))
+        sleep(5)
+        for (n, y) in [0.21, 0.27, 0.32, 0.38, 0.44, 0.5, 0.56, 0.62].enumerated() {
+            app.coordinate(withNormalizedOffset: CGVector(dx: n % 2 == 0 ? 0.7 : 0.45, dy: y)).press(forDuration: 0.8)
+            let button = item(app, "Highlight")
+            let there = button.waitForExistence(timeout: 5)
+            if !there { picture(app, "press-\(n)-missed") }
+            XCTAssertTrue(there, "press \(n) gave no menu")
+            if there { button.tap() }
+            sleep(1)
+        }
+        picture(app, "press-all")
+    }
     func testText() { highlight("touchtext", at: CGVector(dx: 0.7, dy: 0.32), drag: nil) }
 }

@@ -36,11 +36,11 @@ struct TextReader: UIViewRepresentable {
         // The insets keep the first and last lines clear of the bars.
         // A tap on the status bar must not lose the reader's place.
         t.scrollsToTop = false
-        t.estimatedRowHeight = 180
+        t.contentInsetAdjustmentBehavior = .never
         t.register(BlockCell.self, forCellReuseIdentifier: "b")
         t.dataSource = c
         t.delegate = c
-        t.resized = { [weak c] in c?.restore() }
+        t.resized = { [weak c] in c?.measureAgain(); c?.restore() }
         let tap = UITapGestureRecognizer(target: c, action: #selector(Coordinator.tapped(_:)))
         tap.cancelsTouchesInView = false
         tap.delegate = c
@@ -52,6 +52,12 @@ struct TextReader: UIViewRepresentable {
             t.addGestureRecognizer(swipe)
         }
         t.addInteraction(c.noteMenu)
+        t.addInteraction(c.wordMenu)
+        let press = UILongPressGestureRecognizer(target: c, action: #selector(Coordinator.pressed(_:)))
+        press.minimumPressDuration = 0.4
+        press.cancelsTouchesInView = false
+        press.delegate = c
+        t.addGestureRecognizer(press)
         c.apply(self, first: true)
         return t
     }
@@ -81,7 +87,7 @@ struct TextReader: UIViewRepresentable {
             if restyled {
                 table.backgroundColor = new.style.backColor
                 table.covers(new.style.backColor)
-                table.reloadData()
+                measureAgain()
             } else if remarked {
                 table.reconfigureRows(at: table.indexPathsForVisibleRows ?? [])
             }
@@ -104,7 +110,59 @@ struct TextReader: UIViewRepresentable {
             }
         }
 
-        /// Puts `place` at the top of the screen. Row heights are guesses until shown, so it settles in a few passes.
+        // MARK: Heights
+
+        /// Every height is worked out here, before anything is shown. Left to the table, rows change their height after they
+        /// appear and the page slides away from its place.
+        private var heights: [Int: CGFloat] = [:]
+        private let ruler = BlockCell(style: .default, reuseIdentifier: nil)
+        /// In a book of turned pages, only the rows around the page have a height. That keeps places exact, and long books quick.
+        private var near = 0..<0
+
+        func measureAgain() {
+            heights = [:]
+            near = 0..<0
+            table?.estimatedRowHeight = flips ? 0 : 180
+            table?.reloadData()
+        }
+
+        private func startsPage(_ i: Int) -> Bool {
+            let p = parent.blocks[i].p
+            return p > 0 && (i == 0 || parent.blocks[i - 1].p != p)
+        }
+
+        private func height(_ i: Int) -> CGFloat {
+            if let h = heights[i] { return h }
+            guard let width = table?.bounds.width, width > 0 else { return 180 }
+            ruler.show(parent.blocks[i], newPage: startsPage(i), style: parent.style, highlights: [], flash: false, width: width)
+            let h = ruler.height(width)
+            heights[i] = h
+            return h
+        }
+
+        func tableView(_ t: UITableView, heightForRowAt path: IndexPath) -> CGFloat {
+            guard flips else { return height(path.row) }
+            return near.isEmpty ? 180 : near.contains(path.row) ? height(path.row) : 0
+        }
+
+        /// Makes sure there are rows for a few pages before and after this one.
+        private func surround(_ row: Int) {
+            guard flips, let t = table, t.bounds.height > 0 else { return }
+            func reach(_ pages: CGFloat) -> Range<Int> {
+                var lo = row, hi = row + 1, sum: CGFloat = 0
+                while lo > 0, sum < t.bounds.height * pages { lo -= 1; sum += height(lo) }
+                sum = 0
+                while hi < parent.blocks.count, sum < t.bounds.height * (pages + 1) { sum += height(hi); hi += 1 }
+                return lo..<hi
+            }
+            let needed = reach(1.5)
+            if near.lowerBound <= needed.lowerBound, near.upperBound >= needed.upperBound { return }
+            near = reach(4)
+            t.reloadData()
+            t.layoutIfNeeded()
+        }
+
+        /// Puts `place` at the top of the screen. While scrolling, rows far away have guessed heights, so it settles in a few passes.
         func restore() {
             trail = []
             guard let t = table, t.bounds.width > 0, t.bounds.height > 0, !parent.blocks.isEmpty else { return }
@@ -112,10 +170,10 @@ struct TextReader: UIViewRepresentable {
             // Room for the bars while scrolling. A turned page fills the screen, and any line may start one.
             t.contentInset = flips ? UIEdgeInsets(top: 18, left: 0, bottom: t.bounds.height, right: 0) : UIEdgeInsets(top: 58, left: 0, bottom: 130, right: 0)
             let path = IndexPath(row: min(max(place.block, 0), parent.blocks.count - 1), section: 0)
-            for _ in 0..<2 {
+            if !flips { for _ in 0..<2 {
                 t.scrollToRow(at: path, at: .top, animated: false)
                 t.layoutIfNeeded()
-            }
+            } }
             let frac = place.frac
             pin(path.row) { $0 * frac }
             if flips { settle() } else { t.uncover() }
@@ -125,6 +183,7 @@ struct TextReader: UIViewRepresentable {
         /// only once shown, which moves everything below them, so this looks again until nothing moves.
         private func pin(_ row: Int, _ into: (CGFloat) -> CGFloat) {
             guard let t = table, row < t.numberOfRows(inSection: 0) else { return }
+            surround(row)
             let path = IndexPath(row: row, section: 0)
             for _ in 0..<12 {
                 let r = t.rectForRow(at: path)
@@ -258,6 +317,21 @@ struct TextReader: UIViewRepresentable {
             if flips { turnPage(forward: on) } else { turn(forward: on) }
         }
 
+        /// The text's own long press sometimes ends with nothing selected. Then the word is selected here.
+        @objc func pressed(_ g: UILongPressGestureRecognizer) {
+            guard g.state == .ended, let t = table else { return }
+            let point = g.location(in: t)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+                guard let self, !t.visibleCells.contains(where: { ($0 as? BlockCell)?.selecting ?? false }),
+                      let path = t.indexPathForRow(at: point), let cell = t.cellForRow(at: path) as? BlockCell,
+                      let range = cell.selectWord(at: point, in: t) else { return }
+                self.word = (path.row, range)
+                self.wordMenu.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: point))
+            }
+        }
+        private var word: (row: Int, range: NSRange)?
+        lazy var wordMenu = UIEditMenuInteraction(delegate: self)
+
         private func highlight(at p: CGPoint) -> Highlight? {
             guard let t = table, let path = t.indexPathForRow(at: p), let all = marks[path.row], !all.isEmpty,
                   let letter = (t.cellForRow(at: path) as? BlockCell)?.letter(at: p, in: t) else { return nil }
@@ -265,7 +339,8 @@ struct TextReader: UIViewRepresentable {
         }
 
         func editMenuInteraction(_ i: UIEditMenuInteraction, menuFor c: UIEditMenuConfiguration, suggestedActions: [UIMenuElement]) -> UIMenu? {
-            touched.map { h in
+            if i === wordMenu { return word.map { UIMenu(children: menu($0.row, $0.range)) } }
+            return touched.map { h in
                 HighlightMenu.make(h, note: { [weak self] in self?.parent.onNote(h) }, remove: { [weak self] in self?.parent.onUnhighlight([h.id]) },
                                    recolor: { [weak self] new in self?.parent.onUnhighlight([h.id]); self?.parent.onHighlight(new) })
             }
@@ -288,8 +363,7 @@ struct TextReader: UIViewRepresentable {
         func tableView(_ t: UITableView, cellForRowAt path: IndexPath) -> UITableViewCell {
             let cell = t.dequeueReusableCell(withIdentifier: "b", for: path) as! BlockCell
             let i = path.row, block = parent.blocks[i]
-            let newPage = block.p > 0 && (i == 0 || parent.blocks[i - 1].p != block.p)
-            cell.show(block, newPage: newPage, style: parent.style, highlights: marks[i] ?? [], flash: i == flash,
+            cell.show(block, newPage: startsPage(i), style: parent.style, highlights: marks[i] ?? [], flash: i == flash,
                       width: t.bounds.width)
             cell.menu = { [weak self] range in self?.menu(i, range) ?? [] }
             return cell
@@ -362,7 +436,6 @@ final class ReaderTable: UITableView {
         last = bounds.size
         // A change of height alone leaves the text where the reader has it.
         guard first || widthChanged else { return }
-        reloadData()
         resized?()
     }
 }
@@ -426,6 +499,28 @@ final class BlockCell: UITableViewCell, UITextViewDelegate {
     }
 
     var selecting: Bool { text.selectedRange.length > 0 }
+
+    /// The height `show` needs at this width.
+    func height(_ width: CGFloat) -> CGFloat {
+        let room = CGSize(width: max(width - left.constant * 2, 40), height: .greatestFiniteMagnitude)
+        let label = pageLabel.isHidden ? 0 : pageLabel.sizeThatFits(room).height + 14
+        return (label + text.sizeThatFits(room).height + bottom.constant).rounded(.up)
+    }
+
+    /// Selects the word at a point, or the nearest one on its line.
+    func selectWord(at p: CGPoint, in table: UITableView) -> NSRange? {
+        guard let i = letter(at: p, in: table) else { return nil }
+        var found: NSRange?
+        let all = text.textStorage.string as NSString
+        all.enumerateSubstrings(in: all.paragraphRange(for: NSRange(location: min(i, all.length - 1), length: 0)), options: [.byWords, .substringNotRequired]) { _, r, _, stop in
+            if r.location <= i || found == nil { found = r }
+            if NSMaxRange(r) > i { stop.pointee = true }
+        }
+        guard let found else { return nil }
+        text.becomeFirstResponder()
+        text.selectedRange = found
+        return found
+    }
 
     func lines(in table: UITableView) -> [CGRect] {
         layoutIfNeeded()

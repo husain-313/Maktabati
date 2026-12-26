@@ -375,7 +375,8 @@ struct ReaderView: View {
             print("SECONDS", Int(Date().timeIntervalSince(began)))
             if !blocks.isEmpty { swap() }
             print("SCANNED", blocks.prefix(3).map(\.t), library.message ?? "")
-        case "page": if mode == .text { swap() }
+        case "page", "touchpage", "scrollpage": if mode == .text { swap() }
+        case "scrolltext": if mode == .page { swap() }
         case "style": panel = .style
         case "search": panel = .search
         case "marks": panel = .marks

@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [testPage, testText]
+        test: ["testPage testText", "testScrollPages testSlowScroll testTurnText"]
     steps:
       - uses: actions/checkout@v4
       - name: Build, install and touch
@@ -23,10 +23,10 @@ jobs:
           DATA=$(xcrun simctl get_app_container "$ID" com.personal.maktabati data)
           mkdir -p "$DATA/Documents"; cp Samples/* "$DATA/Documents/"
           xcodebuild test-without-building -project Maktabati.xcodeproj -scheme Maktabati -destination "id=$ID" -derivedDataPath build \
-            -only-testing:TouchTests/TouchTests/${{ matrix.test }} -resultBundlePath out.xcresult > test.log 2>&1; R=$?
-          grep -E "error:|Test Case|SCANNED" test.log | head -30
+            $(for t in ${{ matrix.test }}; do echo "-only-testing:TouchTests/TouchTests/$t"; done) -resultBundlePath out.xcresult > test.log 2>&1; R=$?
+          grep -E "error:|Test Case|PAGES" test.log | head -30
           xcrun xcresulttool export attachments --path out.xcresult --output-path shots || true
           exit $R
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "touch-${{ matrix.test }}", path: shots, retention-days: 2 }
+        with: { name: "touch-${{ strategy.job-index }}", path: shots, retention-days: 2 }

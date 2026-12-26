@@ -41,7 +41,8 @@ struct PageReader: UIViewRepresentable {
         let c = context.coordinator
         let old = c.parent
         c.parent = self
-        v.tint(style)
+        // Touching PDFView's settings makes it lay itself out again and lose its place, so only when they change.
+        if old.style != style || !c.drawn { v.tint(style) }
         if old.highlights != highlights || old.style.isDark != style.isDark || !c.drawn { c.drawHighlights() }
         if c.jumpID != jump.id { c.go() }
     }
@@ -147,6 +148,8 @@ struct PageReader: UIViewRepresentable {
             guard let v = holder else { return }
             switch g.state {
             case .began:
+                // A finger that is already scrolling isn't picking a word.
+                if let s = v.scroll, s.isDragging || s.isDecelerating { return }
                 v.quiet(except: [hold, drag])
                 v.scroll?.isScrollEnabled = false
                 clear()
@@ -424,7 +427,8 @@ final class PageHolder: UIView {
         super.init(frame: frame)
         pdf.displayMode = .singlePageContinuous
         pdf.displayDirection = .vertical
-        pdf.autoScales = true
+        // Fitting is done once per width, below. Left to PDFView it happens again on every page, and pulls the page back.
+        pdf.autoScales = false
         pdf.pageShadowsEnabled = false
         pdf.pageBreakMargins = UIEdgeInsets(top: 4, left: 0, bottom: 4, right: 0)
         filter.isUserInteractionEnabled = false
@@ -463,11 +467,14 @@ final class PageHolder: UIView {
         pdf.frame = bounds
         filter.frame = bounds
         marker.frame = bounds
-        guard bounds.size != last, bounds.width > 0 else { return }
+        guard bounds.width != last.width, bounds.width > 0 else { return }
         last = bounds.size
-        pdf.autoScales = true
-        pdf.minScaleFactor = pdf.scaleFactorForSizeToFit
-        pdf.maxScaleFactor = max(pdf.scaleFactorForSizeToFit * 5, 1)
+        pdf.layoutDocumentView()
+        let fit = pdf.scaleFactorForSizeToFit
+        guard fit > 0 else { last = .zero; return }
+        pdf.minScaleFactor = fit
+        pdf.maxScaleFactor = max(fit * 5, 1)
+        pdf.scaleFactor = fit
         ready?()
     }
 }

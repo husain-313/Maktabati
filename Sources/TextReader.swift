@@ -199,9 +199,11 @@ final class ReaderTable: UITableView {
     override func layoutSubviews() {
         super.layoutSubviews()
         guard bounds.size != last, bounds.width > 0 else { return }
-        let widthChanged = bounds.width != last.width
+        let first = last == .zero, widthChanged = bounds.width != last.width
         last = bounds.size
-        if widthChanged { reloadData() }
+        // A change of height alone leaves the text where the reader has it.
+        guard first || widthChanged else { return }
+        reloadData()
         resized?()
     }
 }

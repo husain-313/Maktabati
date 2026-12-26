@@ -34,6 +34,42 @@ final class TouchTests: XCTestCase {
         XCTAssertFalse(item(app, "Nothing saved yet").exists, "the highlight wasn't saved")
     }
 
+    private func page(_ app: XCUIApplication) -> Int {
+        let e = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Page ' AND label CONTAINS ' of 12'")).firstMatch
+        return Int(e.label.dropFirst(5).prefix { $0.isNumber }) ?? 0
+    }
+
+    /// Goes on through the book, waits, and checks nothing pulls it back.
+    private func forward(_ shot: String, _ step: (XCUIApplication) -> Void) {
+        let app = XCUIApplication()
+        app.launchArguments = ["-shot", shot]
+        app.launch()
+        XCTAssertTrue(item(app, "Bookmark").waitForExistence(timeout: 60))
+        sleep(5)
+        var seen = [page(app)]
+        for _ in 0..<5 {
+            step(app)
+            sleep(1)
+            let now = page(app)
+            sleep(3)
+            XCTAssertEqual(page(app), now, "pulled back after \(seen)")
+            seen.append(now)
+        }
+        print("PAGES", seen)
+        picture(app, shot + "-moved")
+        XCTAssertEqual(seen, seen.sorted())
+        XCTAssertGreaterThan(seen.last ?? 0, seen[0])
+    }
+
+    func testScrollPages() { forward("scrollpage") { $0.swipeUp() } }
+    func testSlowScroll() {
+        forward("scrollpage") {
+            $0.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+                .press(forDuration: 0.05, thenDragTo: $0.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
+    }
+    func testTurnText() { forward("scrolltext") { $0.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap() } }
+
     func testPage() { highlight("touchpage", at: CGVector(dx: 0.7, dy: 0.2), drag: CGVector(dx: 0.4, dy: 0.225)) }
     func testText() { highlight("touchtext", at: CGVector(dx: 0.7, dy: 0.32), drag: nil) }
 }

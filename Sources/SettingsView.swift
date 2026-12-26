@@ -97,7 +97,8 @@ struct SettingsView: View {
 
 struct NewsView: View {
     private var news: [(String, [String])] {
-        [("2.5", [L("Select and highlight on the PDF page itself", "تحديد وتظليل على صفحة الـPDF نفسها"),
+        [("2.6", [L("Fixed pages jumping back while scrolling", "تصليح رجوع الصفحة لما تنزل")]),
+         ("2.5", [L("Select and highlight on the PDF page itself", "تحديد وتظليل على صفحة الـPDF نفسها"),
                   L("One tap to highlight", "التظليل بضغطة وحدة")]),
          ("2.4", [L("Screens keep the right direction after changing the language", "اتجاه الشاشات مضبوط بعد تغيير اللغة")]),
          ("2.3", [L("Update button that downloads the new version by itself", "زر تحديث يحمل النسخة الجديدة بروحه")]),

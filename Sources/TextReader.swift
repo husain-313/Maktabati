@@ -77,7 +77,18 @@ struct TextReader: UIViewRepresentable {
         lazy var noteMenu = UIEditMenuInteraction(delegate: self)
         private var flips: Bool { parent.style.flips }
 
-        init(_ p: TextReader) { parent = p }
+        init(_ p: TextReader) {
+            parent = p
+            super.init()
+            NotificationCenter.default.addObserver(self, selector: #selector(drop), name: UIApplication.didEnterBackgroundNotification, object: nil)
+        }
+        deinit { NotificationCenter.default.removeObserver(self) }
+
+        /// Lets go of the selection. Pages don't turn while there is one, so none may stay behind unseen.
+        @objc private func drop() {
+            wordMenu.dismissMenu()
+            table?.visibleCells.forEach { _ = ($0 as? BlockCell)?.deselect() }
+        }
 
         func apply(_ new: TextReader, first: Bool) {
             guard let table else { return }
@@ -389,9 +400,9 @@ struct TextReader: UIViewRepresentable {
             var out: [UIMenuElement] = [UIAction(title: L("Highlight", "تظليل")) { _ in highlight(HighlightColor.last) },
                                         UIAction(title: L("Note", "ملاحظة")) { _ in highlight(HighlightColor.last, note: true) }]
             if let picked = Picked(range, in: block.t) {
-                if picked.isWord { out.append(UIAction(title: L("Meaning", "المعنى")) { [weak self] _ in self?.parent.onMeaning(picked) }) }
-                out.append(UIAction(title: L("Translate", "ترجمة")) { [weak self] _ in self?.parent.onTranslate(picked) })
-                out.append(UIAction(title: L("Ask Claude", "اسأل كلود")) { [weak self] _ in self?.parent.onAsk(picked) })
+                if picked.isWord { out.append(UIAction(title: L("Meaning", "المعنى")) { [weak self] _ in self?.drop(); self?.parent.onMeaning(picked) }) }
+                out.append(UIAction(title: L("Translate", "ترجمة")) { [weak self] _ in self?.drop(); self?.parent.onTranslate(picked) })
+                out.append(UIAction(title: L("Ask Claude", "اسأل كلود")) { [weak self] _ in self?.drop(); self?.parent.onAsk(picked) })
             }
             out.append(UIMenu(title: L("Colour", "اللون"), children: colors))
             let touched = (marks[i] ?? []).filter { NSIntersectionRange($0.range, range).length > 0 }.map(\.id)
@@ -552,6 +563,7 @@ final class BlockCell: UITableViewCell, UITextViewDelegate {
     func deselect() -> Bool {
         guard text.selectedRange.length > 0 else { return false }
         text.selectedRange = NSRange(location: 0, length: 0)
+        text.resignFirstResponder()
         return true
     }
 

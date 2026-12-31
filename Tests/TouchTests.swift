@@ -169,5 +169,58 @@ final class TouchTests: XCTestCase {
         }
         picture(app, "press-all")
     }
+    /// One word, pressed without moving, has to stay selected.
+    func testPageOneWord() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-shot", "flippage"]
+        app.launch()
+        XCTAssertTrue(item(app, "Bookmark").waitForExistence(timeout: 60))
+        sleep(12)
+        for (n, time) in [0.4, 0.5, 0.7, 1.0].enumerated() {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.35 + Double(n) * 0.06)).press(forDuration: time)
+            sleep(2)
+            picture(app, "one-word-\(n)")
+            let button = item(app, "Highlight")
+            XCTAssertTrue(button.exists, "a press of \(time) s kept nothing selected")
+            if button.exists { button.tap() }
+            sleep(1)
+        }
+    }
+
+    /// Ask Claude, leave the app with the share menu open, come back, and go on reading.
+    func testAskAndReturn() {
+        for shot in ["flippage", "fliptext"] {
+            let app = XCUIApplication()
+            app.launchArguments = ["-shot", shot]
+            app.launch()
+            XCTAssertTrue(item(app, "Bookmark").waitForExistence(timeout: 60))
+            sleep(12)
+            let first = page(app)
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.45)).press(forDuration: 0.8)
+            sleep(2)
+            for more in ["Forward", "Show more items", "Next"] where !item(app, "Ask Claude").exists {
+                let b = item(app, more)
+                if b.exists { b.tap(); sleep(1) }
+            }
+            picture(app, shot + "-ask-1-menu")
+            XCTAssertTrue(item(app, "Ask Claude").exists, "no Ask Claude in the menu")
+            item(app, "Ask Claude").tap()
+            sleep(3)
+            picture(app, shot + "-ask-2-share")
+            XCUIDevice.shared.press(.home)
+            sleep(3)
+            app.activate()
+            sleep(3)
+            picture(app, shot + "-ask-3-back")
+            let close = app.buttons["Close"].firstMatch
+            if close.exists { close.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap() }
+            sleep(2)
+            app.swipeRight()
+            sleep(2)
+            if !item(app, "Bookmark").exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap(); sleep(1) }
+            picture(app, shot + "-ask-4-turned")
+            XCTAssertGreaterThan(page(app), first, "the page doesn't turn after coming back")
+        }
+    }
     func testText() { highlight("touchtext", at: CGVector(dx: 0.7, dy: 0.32), drag: nil) }
 }

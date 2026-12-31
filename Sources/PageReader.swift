@@ -86,6 +86,8 @@ struct PageReader: UIViewRepresentable {
             hold.addTarget(self, action: #selector(held(_:)))
             hold.minimumPressDuration = 0.3
             hold.delegate = self
+            // Lifting the finger after a press is not a tap, which would drop the word just picked.
+            tap.require(toFail: hold)
             drag.addTarget(self, action: #selector(dragged(_:)))
             drag.maximumNumberOfTouches = 1
             drag.delegate = self
@@ -99,7 +101,11 @@ struct PageReader: UIViewRepresentable {
             v.scroll?.panGestureRecognizer.require(toFail: drag)
             v.addInteraction(menu)
             NotificationCenter.default.addObserver(self, selector: #selector(changed), name: .PDFViewPageChanged, object: v.pdf)
+            NotificationCenter.default.addObserver(self, selector: #selector(left), name: UIApplication.didEnterBackgroundNotification, object: nil)
         }
+
+        /// A selection whose menu is gone would keep the pages from turning when the reader comes back.
+        @objc private func left() { holder?.scroll?.isScrollEnabled = true; clear() }
 
         // MARK: Pages
 
@@ -241,6 +247,7 @@ struct PageReader: UIViewRepresentable {
             }
             UISelectionFeedbackGenerator().selectionChanged()
             selection = Selection(page: h.number, words: found, a: i, b: i)
+            clock?.invalidate()
             clock = CADisplayLink(target: self, selector: #selector(draw))
             clock?.add(to: .main, forMode: .common)
         }

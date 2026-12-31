@@ -38,7 +38,6 @@ struct ReaderView: View {
     @State private var screen: CGFloat?
     @State private var lookup: Lookup?
     @State private var tick = Date()
-    @State private var question: Lookup?
     @State private var offerScan = false
     @State private var noting: UUID?
     @State private var noteText = ""
@@ -109,7 +108,6 @@ struct ReaderView: View {
         .persistentSystemOverlays(bars ? .automatic : .hidden)
         .sheet(item: $lookup) { DictionarySheet(text: $0.text).ignoresSafeArea().presentationDetents([.medium, .large]) }
         .translationPresentation(isPresented: $translating, text: toTranslate)
-        .background { Color.clear.sheet(item: $question) { ShareSheet(text: $0.text).ignoresSafeArea().presentationDetents([.medium, .large]) } }
         .alert(L("Note", "ملاحظة"), isPresented: Binding(get: { noting != nil }, set: { if !$0 { noting = nil } }), presenting: noting) { target in
             TextField(L("Write a note", "اكتب ملاحظة"), text: $noteText, axis: .vertical)
             Button(L("Save", "حفظ")) {
@@ -274,7 +272,7 @@ struct ReaderView: View {
     }
     private func startNote(_ h: Highlight) { noteText = h.note ?? ""; noting = h.id }
     private func hideBars() { if bars, shot.isEmpty { bars = false } }
-    private func showQuestion(_ p: Picked, _ book: Book) { question = Lookup(text: ask(p, book)) }
+    private func showQuestion(_ p: Picked, _ book: Book) { ShareMenu.show(ask(p, book)) }
 
     private func open() async {
         guard !loaded, let book else { return }

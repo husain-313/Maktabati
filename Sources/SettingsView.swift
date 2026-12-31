@@ -120,7 +120,9 @@ struct SettingsView: View {
 
 struct NewsView: View {
     private var news: [(String, [String])] {
-        [("3.4", [L("Pages turn like the pages of a book", "الصفحات تنقلب مثل ورق الكتاب")]),
+        [("3.5", [L("A single word can be selected on the page", "تقدر تحدد كلمة وحدة على الصفحة"),
+                  L("Coming back from Claude or another app no longer blocks the page", "الرجوع من كلود أو تطبيق ثاني ما عاد يوقف الصفحة")]),
+         ("3.4", [L("Pages turn like the pages of a book", "الصفحات تنقلب مثل ورق الكتاب")]),
          ("3.3", [L("Going back shows exactly the page you left", "الرجوع يوديك لنفس الصفحة بالضبط"),
                   L("The first line no longer hides behind the title bar", "أول سطر ما عاد يختفي ورا الشريط")]),
          ("2.9", [L("Update downloads the newest version straight away, with no key", "زر التحديث يحمل آخر نسخة على طول بدون مفتاح")]),

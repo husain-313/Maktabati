@@ -59,12 +59,22 @@ struct DictionarySheet: UIViewControllerRepresentable {
 }
 
 /// The share menu. Picking Claude there uses the reader's own Claude app and plan, with no key in this app.
-struct ShareSheet: UIViewControllerRepresentable {
-    let text: String
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: [text], applicationActivities: nil)
+/// It is shown by UIKit itself: inside a SwiftUI sheet, it closes on its own when another app opens and can leave an
+/// empty sheet over the book that takes every touch.
+@MainActor
+enum ShareMenu {
+    static func show(_ text: String) {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first,
+              var top = (scene.keyWindow ?? scene.windows.first)?.rootViewController else { return }
+        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+        let menu = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+        // An iPad shows it as a bubble, which needs a place.
+        menu.popoverPresentationController?.sourceView = top.view
+        menu.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 1, height: 1)
+        menu.popoverPresentationController?.permittedArrowDirections = []
+        top.present(menu, animated: true)
     }
-    func updateUIViewController(_ v: UIActivityViewController, context: Context) {}
 }
 
 struct WordsView: View {

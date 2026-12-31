@@ -83,7 +83,8 @@ struct LibraryView: View {
                 }
             }
             .navigationTitle(L("Library", "مكتبتي"))
-            .searchable(text: $query, prompt: L("Title or author", "اسم الكتاب أو المؤلف"))
+            // Under the bar: beside the buttons, an upright iPad has no room left for them.
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: L("Title or author", "اسم الكتاب أو المؤلف"))
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
                     Menu {

@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       only: { description: "Only these pictures", required: false }
+      device: { description: "Simulator to use", default: "iPhone .*Pro Max" }
 jobs:
   check:
     runs-on: macos-15
@@ -22,7 +23,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO build > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -40; tail -20 build.log; exit 1; }
       - name: Run and take pictures
         run: |
-          ID=$(xcrun simctl list devices available | grep -E 'iPhone .*Pro Max' | tail -1 | grep -oE '[0-9A-F-]{36}')
+          ID=$(xcrun simctl list devices available | grep -E '${{ inputs.device }}' | tail -1 | grep -oE '[0-9A-F-]{36}')
           xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b
           B=com.personal.maktabati
           xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/Maktabati.app

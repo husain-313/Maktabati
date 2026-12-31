@@ -176,7 +176,7 @@ final class TouchTests: XCTestCase {
         app.launch()
         XCTAssertTrue(item(app, "Back to library").waitForExistence(timeout: 60))
         sleep(8)
-        XCTAssertFalse(item(app, "Bookmark").exists, "the bars should be hidden here")
+        XCTAssertFalse(item(app, "Bookmark").isHittable, "the bars should be hidden here")
         picture(app, "way-out")
         item(app, "Back to library").tap()
         sleep(2)

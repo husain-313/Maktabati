@@ -65,6 +65,7 @@ struct LibraryView: View {
                     if !library.waiting.isEmpty { arrivals }
                     if home, let current { hero(current) }
                     if home, !library.books.isEmpty { today }
+                    if home, !library.books.isEmpty { adder }
                     if !library.books.isEmpty { chips }
                     if settings.list { rows } else { grid }
                 }
@@ -219,6 +220,17 @@ struct LibraryView: View {
         }
         .padding(16)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    /// The plus in the corner is easy to miss.
+    private var adder: some View {
+        Button { pick = .books } label: {
+            Label(L("Add a new book", "ضيف كتاب جديد"), systemImage: "plus.circle.fill")
+                .font(.headline).frame(maxWidth: .infinity, minHeight: 34)
+        }
+        .buttonStyle(.borderedProminent)
+        .buttonBorderShape(.roundedRectangle(radius: 14))
+        .disabled(library.busy != nil)
     }
 
     private var chips: some View {

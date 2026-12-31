@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: ["testText testFlipHighlight testTextEveryTime", "testTapPages testTapText testSheet", "testFlipPages testFlipText testFlipTextBack", "testFlipTrim testContents testUpdate", "testPageOneWord testAskAndReturn"]
+        test: ["testText testFlipHighlight testTextEveryTime", "testTapPages testTapText testSheet testWayOut", "testFlipPages testFlipText testFlipTextBack", "testFlipTrim testContents testUpdate", "testPageOneWord testAskAndReturn"]
     steps:
       - uses: actions/checkout@v4
       - name: Build, install and touch

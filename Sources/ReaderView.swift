@@ -84,6 +84,7 @@ struct ReaderView: View {
             }
         }
         .overlay(alignment: .top) { if bars { top } }
+        .overlay(alignment: .topLeading) { if !bars { wayOut } }
         .overlay(alignment: .bottom) {
             VStack(spacing: 10) {
                 if let toast {
@@ -170,6 +171,22 @@ struct ReaderView: View {
         }
         .padding(.horizontal, 8)
         .background(.bar)
+    }
+
+    /// Always there while the bars are hidden, in the empty strip above the page.
+    private var wayOut: some View {
+        let pad = UIDevice.current.userInterfaceIdiom == .pad
+        return Button { dismiss() } label: {
+            Image(systemName: "chevron.backward").font(.subheadline.weight(.semibold)).foregroundStyle(Color(style.inkColor))
+                .frame(width: 32, height: 32).background(Color(style.inkColor).opacity(0.12), in: Circle())
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .opacity(0.75)
+        .accessibilityLabel(L("Back to library", "رجوع للمكتبة"))
+        .padding(.leading, pad ? 8 : 20)
+        .padding(.top, pad ? 0 : 10)
+        .ignoresSafeArea(edges: .top)
     }
 
     private var bottom: some View {

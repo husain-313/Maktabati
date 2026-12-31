@@ -169,6 +169,20 @@ final class TouchTests: XCTestCase {
         }
         picture(app, "press-all")
     }
+    /// With the bars hidden there is still a way back to the library.
+    func testWayOut() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-shot", "resume"]
+        app.launch()
+        XCTAssertTrue(item(app, "Back to library").waitForExistence(timeout: 60))
+        sleep(8)
+        XCTAssertFalse(item(app, "Bookmark").exists, "the bars should be hidden here")
+        picture(app, "way-out")
+        item(app, "Back to library").tap()
+        sleep(2)
+        XCTAssertTrue(item(app, "Add a new book").exists, "didn't get back to the library")
+    }
+
     /// One word, pressed without moving, has to stay selected.
     func testPageOneWord() {
         let app = XCUIApplication()

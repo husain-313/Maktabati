@@ -209,7 +209,10 @@ final class TouchTests: XCTestCase {
             app.launch()
             XCTAssertTrue(item(app, "Bookmark").waitForExistence(timeout: 60))
             sleep(12)
-            let first = page(app)
+            // One printed page can fill several screens of text, so the share of the book read counts too.
+            func share() -> Int { Int(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Page ' AND label CONTAINS ' of 12'")).firstMatch.label.components(separatedBy: " · ").last?.prefix { $0.isNumber } ?? "") ?? -1 }
+            let first = share()
+            XCTAssertGreaterThanOrEqual(first, 0)
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.45)).press(forDuration: 0.8)
             sleep(2)
             for more in ["Forward", "Show more items", "Next"] where !item(app, "Ask Claude").exists {
@@ -233,7 +236,7 @@ final class TouchTests: XCTestCase {
             sleep(2)
             if !item(app, "Bookmark").exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap(); sleep(1) }
             picture(app, shot + "-ask-4-turned")
-            XCTAssertGreaterThan(page(app), first, "the page doesn't turn after coming back")
+            XCTAssertGreaterThan(share(), first, "the page doesn't turn after coming back")
         }
     }
     func testText() { highlight("touchtext", at: CGVector(dx: 0.7, dy: 0.32), drag: nil) }

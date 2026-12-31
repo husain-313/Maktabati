@@ -1,5 +1,8 @@
 name: Touch test
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      only: { description: "Only these groups, as a JSON list", required: false }
 jobs:
   touch:
     runs-on: macos-15
@@ -7,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: ["testText testFlipHighlight testTextEveryTime", "testTapPages testTapText testSheet testWayOut", "testFlipPages testFlipText testFlipTextBack", "testFlipTrim testContents testUpdate", "testPageOneWord testAskAndReturn"]
+        test: ${{ fromJSON(inputs.only || '["testText testFlipHighlight testTextEveryTime", "testTapPages testTapText testSheet testWayOut", "testFlipPages testFlipText testFlipTextBack", "testFlipTrim testContents testUpdate", "testPageOneWord testAskAndReturn"]') }}
     steps:
       - uses: actions/checkout@v4
       - name: Build, install and touch
